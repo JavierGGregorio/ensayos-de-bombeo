@@ -146,12 +146,12 @@ Free web app for pumping test analysis (Theis, Cooper-Jacob, Thiem, Walton, Hant
 
 Aplicativo web livre para interpretação de ensaios de bombeamento (Theis, Cooper-Jacob, Thiem, Walton, Hantush-Jacob, De Glee, Boulton, Thiem-Dupuit, recuperação, ensaio escalonado e superposição com poços imagem). As curvas-tipo são geradas a partir das equações e o resultado é mostrado sobre a família completa de curvas. Cada método mostra sua explicação, hipóteses e equações abaixo do cálculo, incluindo a mudança de variável e os coeficientes da reta nos métodos por reta. Inclui a derivada logarítmica, gráfico do ensaio escalonado com zoom e deslocamento, pranchas PDF para relatório e planilhas de campo em Excel e PDF. Use online em https://javierggregorio.github.io/ensayos-de-bombeo/ ou abra `index.html` em qualquer navegador; funciona offline. Interface em espanhol, inglês e português.
 
-## Licencia
-
-[MIT](LICENSE) © 2026 Javier Gregorio
-
 ---
 
 Desarrollado por **Ing. Javier Gregorio**.
 
 Si el código te resulta útil, me gustaría saberlo. Las preguntas y los comentarios son bienvenidos en [javierggregorio@gmail.com](mailto:javierggregorio@gmail.com).
+
+## Licencia
+
+[MIT](LICENSE) © 2026 Javier Gregorio
