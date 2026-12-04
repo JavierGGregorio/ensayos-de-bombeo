@@ -272,7 +272,7 @@ K.type={
     const m=ensureType(ds,o); if(!m) return empty(W,H,tr('msg.nodata'));
     const type=M().type;
     if(type==='boulton') return K.type.drawBoulton(W,H,ds,o,m);
-    const P=tpts(ds,o,M().corr).filter(p=>p.s>0), dv=st.opt.deriv?bourdet(P).filter(d=>d.d>0):[];
+    const P=tpts(ds,o,M().corr).filter(p=>p.s>0), dv=st.opt.deriv?bourdet(P.filter(p=>p.on)).filter(d=>d.d>0):[];
     const A=m.A, B=m.B, sx=B*tf(ds);
     let R=freezeR;
     if(!R){ const [a,b]=logR(P.map(p=>p.td/B),1.3,1), [c,d]=logR(P.map(p=>p.s/A),1.3,1); R={x:[Math.min(-1,a),Math.max(type==='walton'?5:4,b)],y:[Math.min(-2,c),Math.max(type==='walton'?2:1,d)]}; }
@@ -341,7 +341,7 @@ K.type={
     const ds=DS(), o=obsOf(ds), r=num(o.r), Q=Qd(ds);
     if(!(Q>0)||!(r>0)) return empty(W,H,tr('msg.nodata'));
     const m=ensureType(ds,o); if(!m) return empty(W,H,tr('msg.nodata'));
-    const type=M().type, P=tpts(ds,o,M().corr).filter(p=>p.s>0), dv=st.opt.deriv?bourdet(P).filter(d=>d.d>0):[];
+    const type=M().type, P=tpts(ds,o,M().corr).filter(p=>p.s>0), dv=st.opt.deriv?bourdet(P.filter(p=>p.on)).filter(d=>d.d>0):[];
     const [x0,x1]=logR(P.map(p=>p.t)), [y0,y1]=logR([...P.map(p=>p.s),...dv.map(d=>d.d)]);
     const F=frame(W,H,{xlog:1,ylog:1,x:[x0,x1],y:[y0,y1],top:1,right:1,xl:tr('ax.t',tuL(ds)),yl:tr('ax.s')});
     const Bt=m.B*tf(ds), A=m.A;
@@ -422,7 +422,7 @@ K.jacob={
     if(!(Q>0)||!(r>0)) return empty(W,H,tr('msg.nodata'));
     const P=tpts(ds,o,M().corr); if(P.length<2) return empty(W,H,tr('msg.need2'));
     const m=mst(o,st.method); if(!m.rg) m.rg=jacobDefault(ds,o,P);
-    const dv=st.opt.deriv?bourdet(P.filter(p=>p.s>0)).filter(d=>d.d>0):[];
+    const dv=st.opt.deriv?bourdet(P.filter(p=>p.on&&p.s>0)).filter(d=>d.d>0):[];
     const j=jacobFit(ds,o,m);
     let [x0,x1]=logR(P.map(p=>p.t));
     if(j){ const l0=Math.floor(Math.log10(j.t0*tf(ds))); if(l0<x0&&l0>=x0-2) x0=l0; }
@@ -495,7 +495,7 @@ K.imgdist={
     // t* efectivo: no pasa de la última lectura incluida (como en calc)
     const on=P.filter(p=>p.on), tOn=on.length?Math.max(...on.map(p=>p.t)):tmax, tsE=Math.min(m.ts,tOn);
     const c=K.imgdist.calc(ds,o,m);
-    const dv=st.opt.deriv?bourdet(P.filter(p=>p.s>0)).filter(d=>d.d>0):[];
+    const dv=st.opt.deriv?bourdet(P.filter(p=>p.on&&p.s>0)).filter(d=>d.d>0):[];
     let [x0,x1]=logR(ts);
     const [y0,y1,ysp]=linR(0,Math.max(...P.map(p=>p.s))*1.06,6);
     const F=frame(W,H,{xlog:1,x:[x0,x1],y:[y0,y1],ys:ysp,inv:st.opt.inv,xl:tr('ax.t',tuL(ds)),yl:tr('ax.s')});
