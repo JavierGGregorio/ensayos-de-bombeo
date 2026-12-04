@@ -803,7 +803,8 @@ function stepCalc(ds){
   const r=Core.stepTest(P.filter(p=>p.on),steps,dt,tfit), b=r.bad;
   // Δt y el inicio de la extrapolación se cuentan desde el inicio de cada escalón; si falta un incremento no hay resultados
   const err=!(dt<=dur)?tr('k.step.dt',sig(dt,3),tu,sig(dur,3)):!(tfit<dur)?tr('k.step.fit',sig(tfit,3),tu,sig(dur,3)):r.ok?'':!b?tr('k.step.Q'):b.why==='line'?tr('k.step.line',b.n,sig(tfit,3),tu):b.why==='none'?tr('k.step.none',b.n):tr('k.step.span',b.n,sig(dt,3),tu);
-  const ro=!err&&r.steps.length>=3?Core.rorabaugh(r.steps.map(o=>o.Q),r.steps.map(o=>o.sw),r.B,r.C):null;
+  // Rorabaugh solo con pérdidas no lineales (C > 0) y al menos 3 escalones; ro.ok = false si P queda indeterminado
+  const ro=!err&&r.C>0&&r.steps.length>=3?Core.rorabaugh(r.steps.map(o=>o.Q),r.steps.map(o=>o.sw),r.B,r.C):null;
   return {...r,ok:!err,err,ro,P,dur,dt,tfit,qu};
 }
 // Mensaje centrado en el gráfico, partido en renglones
@@ -844,7 +845,7 @@ K.step={
     const F=frame(W,H,{x:[x0,x1],xs,y:[y0,y1],ys,xl:tr('ax.Q'),yl:'sw/Q (d/m²)'});
     let g=F.g+F.clip;
     if(isFinite(c.B)) g+=`<line class="cv" x1="${F.X(0)}" y1="${F.Y(c.B)}" x2="${F.X(x1)}" y2="${F.Y(c.B+c.C*x1)}"/>`;
-    if(c.ro){ const pts=[]; for(let i=1;i<=100;i++){ const Q=x1*i/100; pts.push([F.X(Q),F.Y(c.ro.B+c.ro.C*Q**(c.ro.P-1))]); } g+=`<path class="dvl" d="${pathOf(pts)}"/>`; }
+    if(c.ro&&c.ro.ok){ const pts=[]; for(let i=1;i<=100;i++){ const Q=x1*i/100; pts.push([F.X(Q),F.Y(c.ro.B+c.ro.C*Q**(c.ro.P-1))]); } g+=`<path class="dvl" d="${pathOf(pts)}"/>`; }
     for(const o of c.steps) g+=`<circle class="pt" cx="${F.X(o.Q)}" cy="${F.Y(o.swQ)}" r="4.5"/>`;
     g+='</g>';
     if(isFinite(c.B)) g+=`<text class="ovt ttl" x="${F.L+8}" y="${F.Y(c.B)-10}">B = ${sci(c.B,3)}</text><text class="ovt ttl" x="${F.L+F.pw-8}" y="${F.T+20}" text-anchor="end">C = ${sci(c.C,3)}</text>`;
@@ -853,19 +854,22 @@ K.step={
   res(){
     const ds=DS(), c=stepCalc(ds); if(!c) return null;
     if(!c.ok) return {cells:[],lines:[],calc:`<h2>${esc(tr('k.t.step'))}</h2><p class="msg">${esc(c.err)}</p>`,calcT:[c.err]};
-    const Qd_=num(ds.Qdes)*c.qu, sw=c.B*Qd_+c.C*Qd_*Qd_, E=c.B*Qd_/sw;
-    const cells=[[tr('r.Bs'),`${sci(c.B,3)} <small>d/m²</small>`],[tr('r.Cs'),`${sci(c.C,3)} <small>d²/m⁵</small>`]];
-    const lines=[[tr('r.Bs'),sci(c.B,3)+' d/m²'],[tr('r.Cs'),sci(c.C,3)+' d²/m⁵']];
-    if(c.ro){ cells.push([tr('r.P'),fmt(c.ro.P,2)]); lines.push(['Rorabaugh B, C, P',`${sci(c.ro.B,3)} · ${sci(c.ro.C,3)} · ${fmt(c.ro.P,2)}`]); }
-    if(Qd_>0){ cells.push([tr('r.sw'),`${fmt(sw,2)} <small>m</small>`],[tr('r.E'),`${fmt(E*100,0)} <small>%</small>`]); lines.push([tr('r.sw'),fmt(sw,2)+' m'],[tr('r.E'),fmt(E*100,0)+' %']); }
+    // B, el descenso y la eficiencia valen para t = Δt; con C ≤ 0 no hay pérdidas no lineales: ni eficiencia ni Rorabaugh
+    const Qd_=num(ds.Qdes)*c.qu, sw=c.B*Qd_+c.C*Qd_*Qd_, E=c.B*Qd_/sw, tu=tuL(ds), at=`(t = ${sig(c.dt,3)} ${tu})`, ef=c.B>0&&c.C>0, rok=!!(c.ro&&c.ro.ok);
+    const cells=[[`${tr('r.Bs')} ${at}`,`${sci(c.B,3)} <small>d/m²</small>`],[tr('r.Cs'),`${sci(c.C,3)} <small>d²/m⁵</small>`]];
+    const lines=[[tr('r.Bs'),`${sci(c.B,3)} d/m² ${at}`],[tr('r.Cs'),sci(c.C,3)+' d²/m⁵']];
+    if(c.steps.length>=3){ cells.push([tr('r.P'),rok?fmt(c.ro.P,2):'—']); if(rok) lines.push(['Rorabaugh B, C, P',`${sci(c.ro.B,3)} · ${sci(c.ro.C,3)} · ${fmt(c.ro.P,2)}`]); }
+    if(Qd_>0){ cells.push([`${tr('r.sw')} ${at}`,`${fmt(sw,2)} <small>m</small>`],[`${tr('r.E')} ${at}`,ef?`${fmt(E*100,0)} <small>%</small>`:'—']); lines.push([tr('r.sw'),`${fmt(sw,2)} m ${at}`],[tr('r.E'),ef?`${fmt(E*100,0)} % ${at}`:'—']); }
+    const warn=[...(c.C>0?[]:[tr('k.step6')]),...(c.C>0&&c.steps.length>=3&&!rok?[tr('k.step7')]:[])], qeq=`sw = ${sci(c.B,3)}·Q ${c.C<0?'−':'+'} ${sci(Math.abs(c.C),3)}·Q²`;
     const qlab=(QU.find(u=>u[0]===ds.Qu)||QU[2])[1];
-    let h=`<h2>${esc(tr('k.t.step'))}</h2><p>${esc(tr('k.step1',sig(c.dt,3),tuL(ds),sig(c.tfit,3)))}</p>`;
-    h+=`<div class="scroll"><table><thead><tr><th>${esc(tr('tab.step'))}</th><th>Q (${qlab})</th><th>Δs (m)</th><th>sw (m)</th><th>sw/Q (d/m²)</th><th>${esc(tr('tab.eff'))}</th></tr></thead><tbody>${c.steps.map(o=>`<tr><td>${o.n}</td><td>${sig(o.Q/c.qu,4)}</td><td>${fmt(o.ds,2)}</td><td>${fmt(o.sw,2)}</td><td>${sci(o.swQ,3)}</td><td>${fmt(100*c.B*o.Q/(c.B*o.Q+c.C*o.Q*o.Q),0)} %</td></tr>`).join('')}</tbody></table></div>`;
+    let h=`<h2>${esc(tr('k.t.step'))}</h2><p>${esc(tr('k.step1',sig(c.dt,3),tu,sig(c.tfit,3)))}</p>`;
+    h+=`<div class="scroll"><table><thead><tr><th>${esc(tr('tab.step'))}</th><th>Q (${qlab})</th><th>Δs (m)</th><th>sw (m)</th><th>sw/Q (d/m²)</th><th>${esc(tr('tab.eff'))}</th></tr></thead><tbody>${c.steps.map(o=>`<tr><td>${o.n}</td><td>${sig(o.Q/c.qu,4)}</td><td>${fmt(o.ds,2)}</td><td>${fmt(o.sw,2)}</td><td>${sci(o.swQ,3)}</td><td>${ef?fmt(100*c.B*o.Q/(c.B*o.Q+c.C*o.Q*o.Q),0)+' %':'—'}</td></tr>`).join('')}</tbody></table></div>`;
     h+=`<p class="eq">${esc(tr('k.step2'))} B = <b>${sci(c.B,3)} d/m²</b>, C = <b>${sci(c.C,3)} d²/m⁵</b> (R² = ${fmt(c.r2,3)})</p>`;
-    h+=`<p class="eq">sw = ${sci(c.B,3)}·Q + ${sci(c.C,3)}·Q²</p>`;
-    if(c.ro) h+=`<p class="eq">${esc(tr('k.step3'))} B = ${sci(c.ro.B,3)}, C = ${sci(c.ro.C,3)}, P = ${fmt(c.ro.P,2)}</p>`;
-    h+=`<p class="note">${esc(tr('k.step4'))}</p>`;
-    return {cells,lines,calc:h,calcT:[`sw = ${sci(c.B,3)}·Q + ${sci(c.C,3)}·Q²  (Q m³/d, ${tr('f.dt')} = ${sig(c.dt,3)} ${tuL(ds)})`,...c.steps.map(o=>`${tr('tab.step')} ${o.n}: Q = ${sig(o.Q,4)} m³/d, Ds = ${fmt(o.ds,2)} m, sw = ${fmt(o.sw,2)} m, sw/Q = ${sci(o.swQ,3)}`)]};
+    h+=`<p class="eq">${qeq} (t = Δt = ${sig(c.dt,3)} ${tu})</p>`;
+    if(rok) h+=`<p class="eq">${esc(tr('k.step3'))} B = ${sci(c.ro.B,3)}, C = ${sci(c.ro.C,3)}, P = ${fmt(c.ro.P,2)}</p>`;
+    for(const w of warn) h+=`<p class="msg">${esc(w)}</p>`;
+    h+=`<p class="note">${esc(tr('k.step5',sig(c.dt,3),tu))} ${esc(tr('k.step4'))}</p>`;
+    return {cells,lines,calc:h,calcT:[`${qeq}  (Q m³/d, t = Δt = ${sig(c.dt,3)} ${tu})`,...c.steps.map(o=>`${tr('tab.step')} ${o.n}: Q = ${sig(o.Q,4)} m³/d, Ds = ${fmt(o.ds,2)} m, sw = ${fmt(o.sw,2)} m, sw/Q = ${sci(o.swQ,3)}`),...warn,tr('k.step5',sig(c.dt,3),tu)]};
   },
   opts:()=>optChk('inv','o.inv',true)
 };
@@ -1151,7 +1155,7 @@ function eqRows(mk){
       R.push(['e.fit','min Σ(s′_{obs} − s′_{calc})^2']);
       break;
     case 'hb':
-      R.push(['e.step','s_w = BQ + CQ^2'],['e.ext','s = a_n + b_n·H_n(t);;H_n = Σ_{i=1}^{n}ΔQ_i·log(t − t_{0i})'],['e.inc','Δs_n = s(t_{0n} + Δt) − s_{n−1}(t_{0n} + Δt)'],['e.cum','s_{w,n} = Σ_{i=1}^{n}Δs_i'],
+      R.push(['e.step','s_w = B(Δt)·Q + CQ^2'],['e.bt','B(t) = B(Δt) + {2,303|4πT}·log {t|Δt}'],['e.ext','s = a_n + b_n·H_n(t);;H_n = Σ_{i=1}^{n}ΔQ_i·log(t − t_{0i})'],['e.inc','Δs_n = s(t_{0n} + Δt) − s_{n−1}(t_{0n} + Δt)'],['e.cum','s_{w,n} = Σ_{i=1}^{n}Δs_i'],
         ['e.var','X = Q;;Y = {s_w|Q}'],['e.hb','Y = B + C·X'],['e.ror','s_w = BQ + CQ^P'],['e.eff','E = {BQ|BQ + CQ^2}·100 %']);
       break;
     case 'sim':

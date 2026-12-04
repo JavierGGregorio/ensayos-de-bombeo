@@ -89,6 +89,39 @@ test('escalonado: ejemplo 12 (Clark 1977; tabla 14.1 de Kruseman y De Ridder)',(
   near(r.C,k.b,0.03,'C frente a la tabla 14.2');
 });
 
+test('Rorabaugh: P y C solo cuando quedan determinados',()=>{
+  const Qs=[1000,1500,2000,2500,3000,3500], run=f=>{ const sw=Qs.map(f), h=C.linfit(Qs,sw.map((s,i)=>s/Qs[i])); return {h,r:C.rorabaugh(Qs,sw,h.a,h.b)}; };
+  // datos exactos sw = B·Q + C·Q^P
+  let {h,r}=run(Q=>3e-3*Q+1e-9*Q**2.5);
+  assert.ok(h.b>0); assert.equal(r.ok,true); near(r.P,2.5,1e-6,'P'); near(r.C,1e-9,1e-5,'C'); near(r.B,3e-3,1e-6,'B');
+  ({h,r}=run(Q=>3e-3*Q+1e-12*Q**3)); assert.equal(r.ok,true); near(r.P,3,1e-6,'P = 3');
+  // pendiente de Hantush-Bierschenk C0 < 0: antes devolvía P = 2 y C = 1e-30, los valores iniciales
+  ({h,r}=run(Q=>3e-3*Q-1e-8*Q*Q)); assert.ok(h.b<0); assert.equal(r.ok,false); assert.ok(Number.isNaN(r.P)&&Number.isNaN(r.C));
+  // P mayor que 4: antes devolvía el límite P = 4 como ajustado
+  ({h,r}=run(Q=>3e-3*Q+1e-18*Q**5)); assert.equal(r.ok,false); assert.ok(Number.isNaN(r.P));
+  // sin pérdidas no lineales: C·Qᴾ despreciable
+  ({h,r}=run(Q=>3e-3*Q)); assert.equal(r.ok,false);
+});
+
+test('escalonado en la interfaz: t = Δt en los resultados, C ≤ 0 y Rorabaugh indeterminado',()=>{
+  const {A,run}=loadApp(), ds=A.st().ds.step, txt0=ds.txt;
+  let r=run('__A.K.step.res()');
+  const lab=r.cells.map(c=>c[0]);
+  for(const k of ['Pérdida lineal B','Descenso a Q de diseño','Eficiencia a Q de diseño']) assert.ok(lab.includes(k+' (t = 100 min)'),k);
+  assert.ok(r.calc.includes('t = Δt = 100 min'));
+  // escalones 5 y 6 bajados 3,5 m: C < 0, la eficiencia pasaba de 100 % y Rorabaugh mostraba P = 2,00
+  const low=d=>ex.data.map(([t,s])=>[t,t>720?s-d:s].join('\t')).join('\n');
+  ds.txt=low(3.5); r=run('__A.K.step.res()');
+  assert.ok(A.stepCalc(ds).C<0); assert.equal(A.stepCalc(ds).ro,null);
+  assert.equal(r.cells.find(c=>c[0].startsWith('Eficiencia'))[1],'—'); assert.equal(r.cells.find(c=>c[0]==='Exponente P')[1],'—');
+  assert.ok(r.calc.includes('C ≤ 0')&&!/\d{3} %/.test(r.calc),'sin eficiencias de 100 % o más');
+  // bajados 1,2 m: Rorabaugh terminaba en el límite P = 4
+  ds.txt=low(1.2); r=run('__A.K.step.res()');
+  assert.equal(A.stepCalc(ds).ro.ok,false); assert.equal(r.cells.find(c=>c[0]==='Exponente P')[1],'—'); assert.ok(r.calc.includes('Rorabaugh: P'));
+  assert.ok(!/class="dvl"/.test(run('__A.K.step.draw2(640,420).svg')),'sin curva de Rorabaugh');
+  ds.txt=txt0; assert.ok(/class="dvl"/.test(run('__A.K.step.draw2(640,420).svg')));
+});
+
 test('escalonado en la interfaz: mensajes en lugar de números y sin cuelgues',()=>{
   const {A,run}=loadApp(), ds=A.st().ds.step;
   // ejemplo 12: cada extrapolación es una curva muestreada (41 puntos), no un segmento recto
