@@ -63,6 +63,20 @@ test('planillas de campo en Excel y PDF para cada tipo e idioma',()=>{
   });
 });
 
+test('el nombre del autor no aparece en nada que se exporte',()=>{
+  // Solo el crédito del pie de la página lleva el nombre; ningún texto de láminas, planillas ni resultados
+  for(const [k,v] of Object.entries(I18N)) if(k!=='ft.credit') v.forEach(s=>assert.ok(!/Javier|Gregorio/.test(s),'el nombre aparece en '+k));
+  const info={proj:'',site:'',wellP:'',date:'',author:''};
+  LANGS.forEach((l,li)=>{
+    const tr=makeTr(li);
+    for(const type of ['const','rec','step','dist']){
+      const doc=FS.build(type,{np:2,durh:6,ns:3,sdur:60,npts:4},info,tr);
+      const x=Buffer.from(FS.toXlsx(doc,tr('fs.footer'))).toString('latin1'), p=Buffer.from(FS.toPdf(doc,tr,tr('fs.footer'))).toString('latin1');
+      assert.ok(!/Javier|Gregorio/.test(x),'Excel '+type+' '+l); assert.ok(!/Javier|Gregorio/.test(p),'PDF '+type+' '+l);
+    }
+  });
+});
+
 test('cronograma de lecturas',()=>{
   const s=FS.schedule(1440);
   assert.equal(s[0],0.5); assert.equal(s[s.length-1],1440);
