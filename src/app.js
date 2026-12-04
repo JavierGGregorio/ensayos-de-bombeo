@@ -380,7 +380,7 @@ K.type={
     const cells=[[tr('r.T'),`${sig(T,3)} <small>m²/d</small>`],[tr('r.S'),sci(S,3)]];
     const lines=[[tr('r.T'),sig(T,3)+' m²/d'],[tr('r.S'),sci(S,3)]];
     let extra='';
-    if(type==='walton'){ const L=r/m.sh[0], c=L*L/T; cells.push([tr('r.L'),`${sig(L,3)} <small>m</small>`],[tr('r.c'),`${sig(c,3)} <small>d</small>`]); lines.push(['r/L',sig(m.sh[0],3)],[tr('r.L'),sig(L,3)+' m'],[tr('r.c'),sig(c,3)+' d']); extra+=`<p>${esc(tr('k.walton',sig(m.sh[0],3),sig(L,3),sig(c,3)))}</p>`; if(Dp>0){ lines.push([tr('r.Kp'),sci(Dp/c,3)+' m/d']); extra+=`<p>${esc(tr('k.kp',sig(Dp,3),sci(Dp/c,3)))}</p>`; } }
+    if(type==='walton'){ const L=r/m.sh[0], c=L*L/T; cells.push([tr('r.L'),`${sig(L,3)} <small>m</small>`],[tr('r.c'),`${sig(c,3)} <small>d</small>`]); lines.push(['r/L',sig(m.sh[0],3)],[tr('r.L'),sig(L,3)+' m'],[tr('r.c'),sig(c,3)+' d']); extra+=`<p>${esc(tr('k.walton',sig(m.sh[0],3),sig(L,3),sig(c,3)))}</p>`; if(Dp>0){ cells.push([tr('r.Kp'),`${sci(Dp/c,3)} <small>m/d</small>`]); lines.push([tr('r.Kp'),sci(Dp/c,3)+' m/d']); extra+=`<p>${esc(tr('k.kp',sig(Dp,3),sci(Dp/c,3)))}</p>`; } }
     if(type==='boulton'&&st.opt.view==='abaco') extra+=`<p class="note">${esc(tr('k.bsplit'))}</p>`;
     if(type==='boulton'){ const Sy=S*m.sh[1], B=r/m.sh[0], al=T/(B*B*Sy); cells.push([tr('r.Sy'),sig(Sy,3)],[tr('r.B'),`${sig(B,3)} <small>m</small>`]); lines.push([tr('r.Sy'),sig(Sy,3)],['r/B',sig(m.sh[0],3)],[tr('r.B'),sig(B,3)+' m'],['1/α',sig(1/al,3)+' d']); extra+=`<p>${esc(tr('k.boulton',sig(m.sh[0],3),sig(m.sh[1],3),sig(Sy,3),sig(B,3),sig(1/al,3)))}</p>`; }
     if(D>0){ cells.push([tr('r.K'),`${sig(T/D,3)} <small>m/d</small>`]); lines.push([tr('r.K'),sig(T/D,3)+' m/d']); }
@@ -642,7 +642,7 @@ K.dist={
 
 // De Glee: s = Q/(2πT)·K0(r/L)
 K.deglee={
-  hint:()=>st.opt.view==='abaco'?tr('h.abaco'):tr('h.deglee'), fit:true, views:true,
+  hint:()=>st.opt.view==='abaco'?tr('h.abacoD'):tr('h.deglee'), fit:true, views:true,
   draw:(W,H)=>st.opt.view==='abaco'?K.deglee.drawAbaco(W,H):K.deglee.drawData(W,H),
   drawAbaco(W,H){
     const ds=DS(), Q=Qd(ds), P=distPts(ds).filter(p=>p.s>0);
