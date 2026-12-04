@@ -63,9 +63,9 @@ test('planillas de campo en Excel y PDF para cada tipo e idioma',()=>{
   });
 });
 
-test('el nombre del autor no aparece en nada que se exporte',()=>{
-  // Solo el crédito del pie de la página lleva el nombre; ningún texto de láminas, planillas ni resultados
-  for(const [k,v] of Object.entries(I18N)) if(k!=='ft.credit') v.forEach(s=>assert.ok(!/Javier|Gregorio/.test(s),'el nombre aparece en '+k));
+test('los archivos exportados no llevan los créditos de la aplicación',()=>{
+  // Los créditos van solo en el pie de la página
+  for(const [k,v] of Object.entries(I18N)) if(k!=='ft.credit') v.forEach(s=>assert.ok(!/Javier|Gregorio/.test(s),'créditos en '+k));
   const info={proj:'',site:'',wellP:'',date:'',author:''};
   LANGS.forEach((l,li)=>{
     const tr=makeTr(li);
