@@ -1,0 +1,46 @@
+// Pruebas numéricas del núcleo con referencias independientes: mpmath (besselk, besseli, quad e invertlaplace
+// por Talbot, con 20 a 40 dígitos), identidades exactas o resultados de mínimos cuadrados en forma cerrada.
+// Ejecutar con: node --test test/
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const C=require('../src/core.js');
+const EX=require('../src/examples.js');
+
+const near=(a,b,rel,msg)=>assert.ok(Math.abs(a-b)<=rel*Math.abs(b),`${msg}: ${a} vs ${b} (error relativo ${Math.abs(a/b-1)})`);
+const isNaN_=(v,msg)=>assert.ok(Number.isNaN(v),`${msg}: ${v} (se esperaba NaN)`);
+// Salto relativo de F en x0: cambio de ln F entre x0·(1 − d) y x0·(1 + d), descontada la variación suave
+// (pendiente de ln F estimada entre x0·(1 ∓ 1e-6)).
+const salto=(F,x0,d)=>{
+  const D=Math.log(F(x0*(1+1e-6))/F(x0*(1-1e-6)))/Math.log((1+1e-6)/(1-1e-6));
+  return Math.abs(Math.log(F(x0*(1+d))/F(x0*(1-d)))-D*Math.log((1+d)/(1-d)));
+};
+
+/* ---------- K0, I0 y W ---------- */
+
+test('K0: referencias de mpmath con error relativo < 1e-14',()=>{
+  const ref=[[1e-10,23.141782445598869],[0.1,2.4270690247020166],[0.5,0.92441907122766586],[1,0.42102443824070833],[1.5,0.21380556264752574],
+    [2,0.11389387274953344],[2.5,0.062347553200366186],[3,0.034739504386279248],[5,0.0036910983340425943],[10,1.7780062316167652e-5],
+    [100,4.656628229175902e-45],[700,4.6697764316853769e-306]];
+  for(const [x,v] of ref) near(C.K0(x),v,1e-14,`K0(${x})`);
+});
+
+test('K0: continua en x = 2 (cambio de desarrollo) y casos límite',()=>{
+  const j=salto(C.K0,2,1e-15); assert.ok(j<1e-14,`salto en x = 2: ${j}`); // A&S: 6.7e-8
+  assert.equal(C.K0(0),Infinity); assert.equal(C.K0(800),0); assert.equal(C.K0(Infinity),0);
+  isNaN_(C.K0(NaN),'K0(NaN)'); isNaN_(C.K0(-1),'K0(-1)');
+});
+
+test('I0: serie exacta para |x| ≤ 2 y casos límite',()=>{
+  for(const [x,v] of [[0.5,1.0634833707413235],[1,1.2660658777520084],[1.5,1.6467231897728908],[2,2.2795853023360673]]){
+    near(C.I0(x),v,1e-15,`I0(${x})`); near(C.I0(-x),v,1e-15,`I0(${-x})`);
+  }
+  near(C.I0(3),4.880792585865024,5e-7,'I0(3)'); near(C.I0(5),27.239871823604447,5e-7,'I0(5)');
+  assert.equal(C.I0(0),1); assert.equal(C.I0(Infinity),Infinity); assert.ok(isFinite(C.I0(710)),'I0(710) sin desborde');
+  isNaN_(C.I0(NaN),'I0(NaN)');
+});
+
+test('W(u) de Theis: referencias de mpmath y NaN',()=>{
+  for(const [u,v] of [[1,0.21938393439552027],[2,0.04890051070806112],[10,4.1569689296853243e-6]]) near(C.W(u),v,5e-14,`W(${u})`);
+  assert.equal(C.W(0),Infinity); assert.equal(C.W(800),0);
+  isNaN_(C.W(NaN),'W(NaN)'); isNaN_(C.W(-1),'W(-1)');
+});
