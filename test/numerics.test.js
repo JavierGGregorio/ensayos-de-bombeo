@@ -114,3 +114,64 @@ test('Wb y WbB: límites, casos extremos y NaN',()=>{
   for(const a of [[NaN,1,10],[1,NaN,10],[1,1,NaN],[-1,1,10]]) isNaN_(C.Wb(...a),`Wb(${a})`);
   isNaN_(C.WbB(NaN,1),'WbB(NaN, 1)'); isNaN_(C.WbB(1,NaN),'WbB(1, NaN)'); isNaN_(C.WbB(-1,1),'WbB(-1, 1)');
 });
+
+/* ---------- Levenberg-Marquardt con cotas y covarianza ---------- */
+
+// Búsqueda inicial en malla de B con A óptimo en forma cerrada (como initType en app.js)
+function inicio(f,P,sh){
+  let best=null; const t0=Math.log10(Math.min(...P.map(p=>p.t))), t1=Math.log10(Math.max(...P.map(p=>p.t)));
+  for(let lb=t0-4;lb<=t1+1;lb+=0.1){
+    const B=10**lb, w=P.map(p=>f(B/p.t,sh)); let sw=0,ww=0; P.forEach((p,i)=>{ sw+=p.s*w[i]; ww+=w[i]*w[i]; }); if(!(ww>0)) continue;
+    const A=sw/ww; let e=0; P.forEach((p,i)=>{ e+=(Math.log(p.s)-Math.log(Math.max(A*w[i],1e-12)))**2; }); if(!best||e<best.e) best={A,B,e};
+  }
+  return best;
+}
+
+test('lm con cotas: Walton sobre datos exactos de Theis acaba en r/L = 0.001 (cota) sin agotar las iteraciones',()=>{
+  const Q=1000, r=30, T=500, S=1e-4, A=Q/(4*Math.PI*T), B=r*r*S/(4*T), P=[];
+  for(let i=0;i<30;i++){ const t=10**(-3.5+3.5*i/29); P.push({t,s:A*C.W(B/t)}); }
+  const g=inicio(C.TYPE.walton.f,P,[0.1]), f=C.fitType('walton',P,g.A,g.B,[0.1],'s',false);
+  const sse=P.reduce((a,p)=>a+(p.s-f.A*C.Wh(f.B/p.t,f.sh[0]))**2,0);
+  near(f.sh[0],0.001,1e-12,'r/L'); assert.deepEqual(f.bnd,[false,false,true]); assert.equal(f.capped,false);
+  assert.ok(f.it<=30,`iteraciones: ${f.it}`); // antes: 150 (el máximo), con SSE = 6.64e-7
+  assert.ok(sse<5.9e-7,`SSE = ${sse}`);
+  assert.equal(f.se[2],0); assert.deepEqual(f.cov[2],[0,0,0]); assert.ok(f.se[0]>0&&f.se[1]>0&&f.seS>0);
+});
+
+test('lm con cotas: Boulton sintético recupera r/B = 1 y Sy/S = 10 partiendo de r/B = 0.2 y Sy/S = 100',()=>{
+  const Q=1000, r=20, T=500, S=1e-3, A=Q/(4*Math.PI*T), B=r*r*S/(4*T), P=[];
+  for(let i=0;i<30;i++){ const t=B*10**(-0.5+5.5*i/29); P.push({t,s:A*C.Wb(B/t,1,10)}); }
+  const g=inicio(C.TYPE.boulton.f,P,[0.2,100]), f=C.fitType('boulton',P,g.A,g.B,[0.2,100],'log',false);
+  near(f.sh[0],1,1e-6,'r/B'); near(f.sh[1],10,1e-6,'Sy/S'); near(f.A,A,1e-6,'A'); near(f.B,B,1e-6,'B'); // antes: r/B y Sy/S en sus cotas
+  assert.deepEqual(f.bnd,[false,false,false,false]); assert.equal(f.capped,false);
+});
+
+test('lm: covarianza = s²·(JᵀJ)⁻¹ con J por diferencias centradas, y error estándar de ln S (ejemplo 1, P30)',()=>{
+  const d=EX['conf.time'][0].d, o=d.obs[0], Q=d.Q*d.Qu, r=o.r, pts=o.data.map(([t,s])=>({t:t/1440,s}));
+  const f=C.fitType('theis',pts,Q/(4*Math.PI*500),r*r*1e-4/(4*500),[],'s',false);
+  near(Q/(4*Math.PI*f.A),480.450,1e-5,'T'); near(f.B*Q/(Math.PI*f.A*r*r),1.12502e-4,1e-5,'S');
+  const res=p=>pts.map(q=>q.s-Math.exp(p[0])*C.W(Math.exp(p[1])/q.t)), p=[Math.log(f.A),Math.log(f.B)], r0=res(p), m=pts.length, h=1e-5;
+  const J=r0.map(()=>[0,0]);
+  for(let j=0;j<2;j++){ const a=p.slice(), b=p.slice(); a[j]+=h; b[j]-=h; const ra=res(a), rb=res(b); for(let i=0;i<m;i++) J[i][j]=(ra[i]-rb[i])/(2*h); }
+  let a=0, b=0, c=0; for(const [x,y] of J){ a+=x*x; b+=x*y; c+=y*y; }
+  const s2=r0.reduce((s,v)=>s+v*v,0)/(m-2), det=a*c-b*b, cov=[[s2*c/det,-s2*b/det],[-s2*b/det,s2*a/det]];
+  for(let i=0;i<2;i++) for(let j=0;j<2;j++) near(f.cov[i][j],cov[i][j],1e-4,`cov[${i}][${j}]`);
+  near(f.se[0],0.02074,5e-4,'se(ln A)'); near(f.se[1],0.1167,5e-4,'se(ln B)'); near(f.cov[0][1],2.237e-3,5e-4,'cov(ln A, ln B)');
+  near(f.seS,Math.sqrt(cov[0][0]+cov[1][1]-2*cov[0][1]),1e-4,'se(ln S)'); near(f.seS,0.09782,5e-4,'se(ln S)');
+  assert.deepEqual(f.bnd,[false,false]); assert.equal(f.capped,false);
+});
+
+test('lm: covarianza exacta de mínimos cuadrados en un modelo lineal, también con un parámetro en su cota',()=>{
+  const x=[], y=[]; for(let i=0;i<12;i++){ x.push(i/2); y.push(1+0.25*i+0.1*Math.sin(3*i)); }
+  const res=p=>x.map((v,i)=>y[i]-p[0]-p[1]*v), m=x.length, l=C.linfit(x,y), f=C.lm(res,[0,0]);
+  near(f.p[0],l.a,1e-8,'a'); near(f.p[1],l.b,1e-8,'b');
+  let sx=0, sxx=0; for(const v of x){ sx+=v; sxx+=v*v; }
+  const s2=f.sse/(m-2), det=m*sxx-sx*sx;
+  near(f.cov[0][0],s2*sxx/det,1e-8,'var(a)'); near(f.cov[1][1],s2*m/det,1e-8,'var(b)'); near(f.cov[0][1],-s2*sx/det,1e-8,'cov(a, b)');
+  assert.deepEqual(f.bnd,[false,false]); assert.equal(f.capped,false);
+  // pendiente acotada por debajo de la óptima: queda en la cota y solo se estima a (s² con m − 1 grados de libertad)
+  const g=C.lm(res,[0,0],{lo:[-Infinity,-Infinity],hi:[Infinity,0.3]}), a=y.reduce((s,v,i)=>s+v-0.3*x[i],0)/m;
+  assert.equal(g.p[1],0.3); assert.deepEqual(g.bnd,[false,true]); near(g.p[0],a,1e-8,'a con b = 0.3');
+  near(g.cov[0][0],g.sse/(m-1)/m,1e-8,'var(a) con b en la cota'); assert.deepEqual([g.cov[0][1],g.cov[1][0],g.cov[1][1],g.se[1]],[0,0,0,0]);
+  const k=C.lm(res,[0,0],{iter:1}); assert.equal(k.capped,true); assert.equal(k.it,1);
+});

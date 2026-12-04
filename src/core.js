@@ -216,9 +216,12 @@ function inverse(A){
   return A.map((_,i)=>A.map((__,j)=>cols[j][i]));
 }
 
-// Levenberg-Marquardt genérico. res(p) devuelve el vector de residuos.
+// Levenberg-Marquardt genérico. res(p) devuelve el vector de residuos; opt: lo, hi (cotas), iter (máximo de iteraciones).
+// Cotas por conjunto activo: si un parámetro está en su cota y el paso lo saca, se fija y se resuelve el sistema reducido.
+// Devuelve p, sse, rms, se, cov (covarianza de los parámetros libres; filas y columnas de los que quedan en una cota en 0),
+// bnd (parámetro en una cota), it (iteraciones) y capped (se llegó al máximo de iteraciones sin converger).
 function lm(res,p0,opt={}){
-  const lo=opt.lo||p0.map(()=>-Infinity), hi=opt.hi||p0.map(()=>Infinity);
+  const lo=opt.lo||p0.map(()=>-Infinity), hi=opt.hi||p0.map(()=>Infinity), mx=opt.iter||150, n=p0.length;
   const clamp=p=>p.map((v,i)=>Math.min(hi[i],Math.max(lo[i],v)));
   const sse=r=>r.reduce((a,x)=>a+x*x,0);
   const jac=(p,r0)=>{
@@ -226,28 +229,36 @@ function lm(res,p0,opt={}){
     for(let j=0;j<p.length;j++){ const q=p.slice(); q[j]+=h; const r=res(q); for(let i=0;i<r0.length;i++) J[i][j]=(r[i]-r0[i])/h; }
     return J;
   };
-  let p=clamp(p0), r=res(p), e=sse(r), lam=1e-3;
-  for(let it=0;it<(opt.iter||150);it++){
-    const J=jac(p,r), n=p.length;
+  let p=clamp(p0), r=res(p), e=sse(r), lam=1e-3, J=null, it=0;
+  for(;it<mx;it++){
+    J=jac(p,r);
     const A=Array.from({length:n},()=>new Array(n).fill(0)), g=new Array(n).fill(0);
     for(let i=0;i<r.length;i++) for(let a=0;a<n;a++){ g[a]-=J[i][a]*r[i]; for(let b=0;b<n;b++) A[a][b]+=J[i][a]*J[i][b]; }
     let ok=false, conv=false;
-    for(let k=0;k<25;k++){
-      const M=A.map((row,i)=>row.map((v,j)=>i===j?v*(1+lam)+1e-15:v));
-      const dp=solve(M,g); if(!dp){ lam*=10; continue; }
+    for(let k=0;k<25&&lam<1e10;k++){
+      const M=A.map((row,i)=>row.map((v,j)=>i===j?v*(1+lam)+1e-15:v)), fx=p.map(()=>false);
+      let dp=solve(M,g);
+      for(let q=0;dp&&q<n;q++){
+        const nw=dp.map((d,i)=>!fx[i]&&((p[i]<=lo[i]&&d<0)||(p[i]>=hi[i]&&d>0))); if(!nw.includes(true)) break;
+        nw.forEach((f,i)=>{ if(f){ fx[i]=true; for(let j=0;j<n;j++) M[i][j]=M[j][i]=+(i===j); } });
+        dp=solve(M,g.map((v,i)=>fx[i]?0:v));
+      }
+      if(!dp){ lam*=10; continue; }
       const pn=clamp(p.map((v,i)=>v+dp[i])), rn=res(pn), en=sse(rn);
-      if(isFinite(en)&&en<e){ conv=(e-en)<=1e-12*e; p=pn; r=rn; e=en; lam=Math.max(lam/10,1e-12); ok=true; break; }
+      if(isFinite(en)&&en<e){ conv=(e-en)<=1e-12*e; p=pn; r=rn; e=en; J=null; lam=Math.max(lam/10,1e-12); ok=true; break; }
       lam*=10;
     }
     if(!ok||conv) break;
   }
-  // covarianza aproximada
-  const J=jac(p,r), n=p.length, m=r.length;
-  const A=Array.from({length:n},()=>new Array(n).fill(0));
-  for(let i=0;i<m;i++) for(let a=0;a<n;a++) for(let b=0;b<n;b++) A[a][b]+=J[i][a]*J[i][b];
-  const C=m>n?inverse(A):null, s2=m>n?e/(m-n):NaN;
-  const se=C?C.map((row,i)=>Math.sqrt(Math.max(0,s2*row[i]))):p.map(()=>NaN);
-  return {p,sse:e,rms:Math.sqrt(e/m),se};
+  const capped=it===mx; if(!capped) it++;
+  // covarianza aproximada, con los parámetros libres (los que quedan en una cota no se estiman)
+  if(!J) J=jac(p,r);
+  const m=r.length, bnd=p.map((v,i)=>v<=lo[i]||v>=hi[i]), fr=p.map((_,i)=>i).filter(i=>!bnd[i]), nf=fr.length;
+  const A=fr.map(a=>fr.map(b=>J.reduce((s,row)=>s+row[a]*row[b],0)));
+  const C=m>nf?(nf?inverse(A):[]):null, s2=m>nf?e/(m-nf):NaN, cov=C?p.map(()=>p.map(()=>0)):null;
+  if(C) fr.forEach((a,i)=>fr.forEach((b,j)=>{ cov[a][b]=s2*C[i][j]; }));
+  const se=cov?cov.map((row,i)=>Math.sqrt(Math.max(0,row[i]))):p.map(()=>NaN);
+  return {p,sse:e,rms:Math.sqrt(e/m),se,cov,bnd,it,capped};
 }
 
 // Regresión lineal y = a + b·x (con opción de pasar por el origen)
@@ -278,6 +289,8 @@ const TYPE={
 
 // Ajuste por curva tipo: s = A·f(B/t, forma). Parámetros en log.
 // pts: [{t (d), s (m)}]. fixShape: no ajustar la forma.
+// Además de A, B, sh, rms y se (de ln A, ln B y ln forma) devuelve cov, bnd, capped e it de lm, y seS = error estándar de ln S
+// (S ∝ B/A: var(ln S) = var(ln A) + var(ln B) − 2·cov(ln A, ln B)).
 function fitType(kind,pts,A0,B0,sh0,mode,fixShape){
   const f=TYPE[kind].f, ns=fixShape?0:sh0.length;
   const unpack=p=>({A:Math.exp(p[0]),B:Math.exp(p[1]),sh:sh0.map((v,i)=>i<ns?Math.exp(p[2+i]):v)});
@@ -286,9 +299,9 @@ function fitType(kind,pts,A0,B0,sh0,mode,fixShape){
   const lo=[-50,-50,...TYPE[kind].shape.slice(0,ns).map(s=>Math.log(s.min))];
   const hi=[50,50,...TYPE[kind].shape.slice(0,ns).map(s=>Math.log(s.max))];
   const r=lm(res,p0,{lo,hi});
-  const u=unpack(r.p);
+  const u=unpack(r.p), c=r.cov;
   const rms=Math.sqrt(pts.reduce((a,o)=>a+(o.s-u.A*f(u.B/o.t,u.sh))**2,0)/pts.length);
-  return {...u,rms,se:r.se};
+  return {...u,rms,se:r.se,cov:c,bnd:r.bnd,capped:r.capped,it:r.it,seS:c?Math.sqrt(Math.max(0,c[0][0]+c[1][1]-2*c[0][1])):NaN};
 }
 
 // De Glee: s = A·K0(r/L)
@@ -297,7 +310,7 @@ function fitDeGlee(pts,A0,L0,mode){
   const r=lm(res,[Math.log(A0),Math.log(L0)]);
   const A=Math.exp(r.p[0]), L=Math.exp(r.p[1]);
   const rms=Math.sqrt(pts.reduce((a,o)=>a+(o.s-A*K0(o.r/L))**2,0)/pts.length);
-  return {A,L,rms,se:r.se};
+  return {A,L,rms,se:r.se,cov:r.cov,bnd:r.bnd,capped:r.capped,it:r.it};
 }
 
 // Recta semilogarítmica s = a + b·log10(x)
