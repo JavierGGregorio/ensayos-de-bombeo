@@ -476,18 +476,24 @@ K.imgdist={
   calc(ds,o,m){
     const j=jacobFit(ds,o,m); if(!j) return null;
     const P=tpts(ds,o,false).filter(p=>p.on).sort((a,b)=>a.t-b.t), Q=Qd(ds);
-    const ts=m.ts, sObs=Core.interpLog(P,ts), sLine=j.a+j.b*Math.log10(ts/tf(ds)), si=sObs-sLine;
+    // t* no pasa de la última lectura incluida: más allá el descenso observado quedaría congelado
+    const ts=Math.min(m.ts,P.length?P[P.length-1].t:m.ts), sObs=Core.interpLog(P,ts), sLine=j.a+j.b*Math.log10(ts/tf(ds)), si=sObs-sLine;
     const none=Math.abs(si)<Math.max(0.005,0.01*Math.abs(sObs));
-    const ri=none?NaN:Math.sqrt(2.25*j.T*(ts/tf(ds))/(j.S*Math.exp(4*PI*j.T*Math.abs(si)/Q)));
-    return {...j,ts,sObs,sLine,si,none,ri,type:si>0?'barrera':'recarga'};
+    // sᵢ = Q/(4πT)·W(u′) con W completa: la forma logarítmica subestima r′ cuando u′ no es pequeño
+    const wi=4*PI*j.T*Math.abs(si)/Q, up=none?NaN:Core.Winv(wi), ri=Math.sqrt(4*j.T*(ts/tf(ds))*up/j.S);
+    // parte de la pendiente que ya aporta el pozo imagen al final del tramo de Jacob: e^(−u′)
+    const img=Math.exp(-ri*ri*j.S/(4*j.T*m.rg[1]/tf(ds)));
+    return {...j,ts,sObs,sLine,si,none,wi,up,ri,img,type:si>0?'barrera':'recarga'};
   },
   draw(W,H){
     const ds=DS(), o=obsOf(ds), r=num(o.r), Q=Qd(ds);
     if(!(Q>0)||!(r>0)) return empty(W,H,tr('msg.nodata'));
-    const P=tpts(ds,o,false); if(P.length<4) return empty(W,H,tr('msg.need3'));
+    const P=tpts(ds,o,false); if(P.length<3) return empty(W,H,tr('msg.need3'));
     const m=mst(o,'imgdist'), ts=P.map(p=>p.t), tmin=Math.min(...ts), tmax=Math.max(...ts), lt=Math.log10(tmin), sp=Math.log10(tmax)-lt;
     if(!m.rg) m.rg=[10**(lt+0.3*sp),10**(lt+0.55*sp)];
     if(!(m.ts>0)) m.ts=tmax;
+    // t* efectivo: no pasa de la última lectura incluida (como en calc)
+    const on=P.filter(p=>p.on), tOn=on.length?Math.max(...on.map(p=>p.t)):tmax, tsE=Math.min(m.ts,tOn);
     const c=K.imgdist.calc(ds,o,m);
     const dv=st.opt.deriv?bourdet(P.filter(p=>p.s>0)).filter(d=>d.d>0):[];
     let [x0,x1]=logR(ts);
@@ -508,11 +514,12 @@ K.imgdist={
     }
     for(const d of dv) g+=`<circle class="dv" cx="${F.X(d.t)}" cy="${F.Y(d.d)}" r="3.2"/>`;
     for(const p of P){ const use=p.on&&inR(p.t,m.rg); g+=use?`<circle class="pt" cx="${F.X(p.t)}" cy="${F.Y(p.s)}" r="3.6"/>`:`<circle class="px" cx="${F.X(p.t)}" cy="${F.Y(p.s)}" r="3.6"/>`; }
-    g+='</g>'+handles(F,m.rg)+handles(F,[m.ts],'hd2');
+    g+='</g>'+handles(F,m.rg)+handles(F,[tsE],'hd2');
     const ly=st.opt.inv?F.T+F.ph-44:F.T+20;
     g+=`<text x="${F.L+10}" y="${ly}" class="ttl">${esc(o.name)} · r = ${cl(r)} m</text>`+legend(F.L+10,ly+20,st.opt.deriv);
-    const hs=m.rg.map((t,i)=>({px:F.X(t),set:v=>{ m.rg[i]=i===0?Math.min(v,m.rg[1]*0.98):Math.max(v,m.rg[0]*1.02); }}));
-    hs.push({px:F.X(m.ts),set:v=>{ m.ts=Math.min(tmax,Math.max(v,m.rg[1])); }});
+    // el tramo de Jacob termina antes de t*, y t* queda entre el tramo y la última lectura incluida
+    const hs=m.rg.map((t,i)=>({px:F.X(t),set:v=>{ m.rg[i]=i===0?Math.min(v,m.rg[1]*0.98):Math.min(Math.max(v,m.rg[0]*1.02),tsE/1.02); }}));
+    hs.push({px:F.X(tsE),set:v=>{ m.ts=Math.min(tOn,Math.max(v,m.rg[1]*1.02)); }});
     return {svg:g,geo:{F,handles:hs,drag:null,picks:P.map(p=>({px:F.X(p.t),py:F.Y(p.s),toggle:()=>toggle(o,p.i)}))}};
   },
   res(){
@@ -525,17 +532,22 @@ K.imgdist={
     h+=`<p>${esc(tr('k.jline',sig(m.rg[0],3),sig(m.rg[1],3),tuL(ds),sig(c.b,4),sig(c.t0*tf(ds),4)))}</p>`;
     h+=lineP(tr('k.xlogt',tuL(ds)),'s',c.a-c.b*Math.log10(tf(ds)),c.b,c.r2);
     h+=`<p class="eq">T = ${sig(c.T,3)} m²/d · S = ${sci(c.S,3)}</p>`;
-    h+=`<p>${esc(tr('k.img1',sig(c.ts,3),tuL(ds),sig(c.sObs,3),sig(c.sLine,3),sig(c.si,3)))}</p>`;
-    if(c.none) h+=`<p>${esc(tr('k.noimg'))}</p>`;
+    const ok=c.umax<num(st.opt.ulim), uT=tr(ok?'k.uok':'k.ubad',sci(c.umax,2),fmt(num(st.opt.ulim),2)), k1=tr('k.img1',sig(c.ts,3),tuL(ds),sig(c.sObs,3),sig(c.sLine,3),sig(c.si,3)), tsd=c.ts/tf(ds), calcT=[uT,k1];
+    h+=`<p class="${ok?'ok':'bad'}">${esc(uT)}</p><p>${esc(k1)}</p>`;
+    if(c.none){ h+=`<p>${esc(tr('k.noimg'))}</p>`; calcT.push(tr('k.noimg')); }
     else{
-      h+=`<p class="eq">r′ = √( 2,25·T·t* / (S·e^(4πT·|sᵢ|/Q)) ) = <b>${sig(c.ri,3)} m</b></p>`.replace('2,25',st.lang==='en'?'2.25':'2,25');
+      h+=`<p class="eq">W(u′) = 4πT·|sᵢ|/Q = ${sig(c.wi,4)} → u′ = ${sci(c.up,3)}</p>`;
+      h+=`<p class="eq">r′ = √(4T·t*·u′/S) = √(4 · ${sig(c.T,3)} m²/d · ${sig(tsd,4)} d · ${sci(c.up,3)} / ${sci(c.S,3)}) = <b>${sig(c.ri,3)} m</b></p>`;
+      if(c.up>0.5) h+=`<p class="note">${esc(tr('k.img5',sig(c.up,2)))}</p>`;
       h+=`<p>${esc(tr(c.type==='barrera'?'k.img.bar':'k.img.rech'))} ${esc(tr('k.img2',sig(c.ri/2,3)))}</p>`;
+      calcT.push(`W(u') = 4·pi·T·|si|/Q = ${sig(c.wi,4)}; u' = ${sci(c.up,3)}`,`r' = sqrt(4·T·t*·u'/S) = sqrt(4·${sig(c.T,3)}·${sig(tsd,4)} d·${sci(c.up,3)}/${sci(c.S,3)}) = ${sig(c.ri,3)} m`);
+      // el pozo imagen ya inclina la recta al final del tramo: T, S y r′ quedan sesgados
+      if(c.img>0.05){ const ms=tr('k.img4',fmt(100*c.img,0)); h+=`<p class="bad">${esc(ms)}</p>`; calcT.push(ms); }
     }
     if(st.opt.deriv) h+=`<p class="note">${esc(tr('k.img3'))}</p>`;
-    const calcT=[tr('k.img1',sig(c.ts,3),tuL(ds),sig(c.sObs,3),sig(c.sLine,3),sig(c.si,3)),c.none?tr('k.noimg'):`r' = sqrt(2.25·T·t*/(S·exp(4·pi·T·|si|/Q))) = ${sig(c.ri,3)} m`];
     return {cells,lines,calc:h,calcT,point:o};
   },
-  opts:()=>optChk('inv','o.inv',true)+optChk('deriv','o.deriv',true)
+  opts:()=>optUlim()+optChk('inv','o.inv',true)+optChk('deriv','o.deriv',true)
 };
 
 // Distancia-descenso: Thiem, Jacob, Hantush-Jacob y Thiem-Dupuit
@@ -1146,9 +1158,10 @@ function eqRows(mk){
       R.push(['e.sup','s(x, y, t) = Σ_{i}{Q_i|4πT}·W(u_i)'],['e.u','u_i = {r_i^2S|4Tt}'],['e.ri','r_i = √{(x − x_i)^2 + (y − y_i)^2}'],['e.img','x′_i = 2x_0 − x_i;;y′_i = y_i;;Q′_i = ±Q_i'],['e.qreq','Q_n = Q·{s*|s_{min}}']);
       break;
     case 'imgdist':
-      R.push(['e.solimg','s = {Q|4πT}·[W(u) ± W(u′)];;u′ = {r′^2S|4Tt}'],['e.approx','s ≈ {2,303Q|4πT}·[log {2,25Tt|r^2S} ± log {2,25Tt|r′^2S}]'],
+      R.push(['e.solimg','s = {Q|4πT}·[W(u) ± W(u′)];;u′ = {r′^2S|4Tt}'],['e.approx','s ≈ {2,303Q|4πT}·log {2,25Tt|r^2S}'],
         ['e.var','X = log t;;Y = s'],['e.line','Y = a + b·X'],['e.coef','b = {2,303Q|4πT};;a = b·log {2,25T|r^2S}'],
-        ['e.slope','T = {2,303Q|4π·b}'],['e.int','t_0 = 10^{−a/b};;S = {2,25T·t_0|r^2}'],['e.dev','s_i = s_{obs}(t*) − (a + b·log t*)'],['e.dist','r′ = √{{2,25T·t*|S·exp(4πT·\\|s_i\\|/Q)}}']);
+        ['e.slope','T = {2,303Q|4π·b}'],['e.int','t_0 = 10^{−a/b};;S = {2,25T·t_0|r^2}'],VAL,['e.free','e^{−u′} < 0,05'],
+        ['e.dev','s_i = s_{obs}(t*) − (a + b·log t*)'],['e.dist','W(u′) = {4πT·\\|s_i\\||Q};;r′ = √{{4T·t*·u′|S}}']);
       if(dv) R.push(['e.deriv','{ds|d ln t} = {Q|4πT}·(e^{−u} ± e^{−u′})'],BD);
       break;
   }
