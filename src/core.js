@@ -55,7 +55,26 @@ function K0(x){
   return x>745?0:Math.exp(-x)*chb(8/x-2,K0B)/Math.sqrt(x);
 }
 
-// Nodos y pesos de Gauss-Legendre en [-1, 1], por Newton sobre la recurrencia de los polinomios
+// K0 de argumento complejo z = x + iy (Re z ≥ 0), para la inversión de Talbot; deja el resultado en KR + i·KI.
+// |z| ≤ 2: serie (A&S 9.6.13). Si no, K0(z) = e^{-z}·z^{-1/2}·∫_0^∞ e^{-s²/2}·(1+s²/(4z))^{-1/2} ds por trapecios, con el paso
+// según la distancia d = 2·Re√z de la singularidad al eje real (error relativo ~1e-15).
+let KR=0, KI=0;
+function K0c(x,y){
+  const m2=x*x+y*y;
+  if(m2<=4){
+    const tr=(x*x-y*y)/4, ti=x*y/2; let ar=1,ai=0,Ir=1,Ii=0,Sr=0,Si=0,H=0;
+    for(let k=1;k<40;k++){ const k2=k*k, nr=(ar*tr-ai*ti)/k2; ai=(ar*ti+ai*tr)/k2; ar=nr; H+=1/k; Ir+=ar; Ii+=ai; Sr+=H*ar; Si+=H*ai; if(ar*ar+ai*ai<1e-36*(Ir*Ir+Ii*Ii)) break; }
+    const Lr=0.5*Math.log(m2/4)+EULER, Li=Math.atan2(y,x);
+    KR=Sr-(Lr*Ir-Li*Ii); KI=Si-(Lr*Ii+Li*Ir); return;
+  }
+  const mz=Math.sqrt(m2), d=Math.sqrt(2*(mz+x)), h=Math.min(0.74,2*Math.PI*d/(36+d*d/2)), n=Math.ceil(8.6/h), q=Math.exp(-h*h/2), wr=x/(4*m2), wi=-y/(4*m2);
+  let sr=0.5, si=0, g=1, c=q;
+  for(let k=1;k<=n;k++){ g*=c; c*=q*q; const s2=(k*h)**2, ar=1+s2*wr, ai=s2*wi, m=Math.sqrt(ar*ar+ai*ai), t=g/(m*Math.sqrt(2*(m+ar))); sr+=(m+ar)*t; si-=ai*t; }
+  const A=h*Math.exp(-x)/Math.sqrt(mz), ph=-Math.atan2(y,x)/2-y, cr=A*Math.cos(ph), ci=A*Math.sin(ph);
+  KR=cr*sr-ci*si; KI=cr*si+ci*sr;
+}
+
+// Nodos y pesos de Gauss-Legendre en [-1, 1] y de Gauss-Laguerre, por Newton sobre la recurrencia de los polinomios
 function gaussLeg(n){
   const X=[];
   for(let i=0;i<n;i++){
@@ -65,7 +84,17 @@ function gaussLeg(n){
   }
   return X;
 }
-const GLE=gaussLeg(32);
+function gaussLag(n){
+  const X=[];
+  for(let i=0;i<n;i++){
+    let z=i===0?3/(1+2.4*n):i===1?X[0][0]+15/(1+2.5*n):X[i-1][0]+(1+2.55*(i-1))/(1.9*(i-1))*(X[i-1][0]-X[i-2][0]), p1=1, p2=0;
+    for(let it=0;it<100;it++){ p1=1; p2=0; for(let j=1;j<=n;j++){ const p3=p2; p2=p1; p1=((2*j-1-z)*p2-(j-1)*p3)/j; } const z1=z; z-=p1*z/(n*(p1-p2)); if(Math.abs(z-z1)<=1e-15*z) break; }
+    p1=1; p2=0; for(let j=1;j<=n;j++){ const p3=p2; p2=p1; p1=((2*j-1-z)*p2-(j-1)*p3)/j; }
+    X.push([z,z/(n*n*p2*p2)]);
+  }
+  return X;
+}
+const GLE=gaussLeg(32), GLA=gaussLag(24);
 
 // Función de pozo de Hantush-Jacob para acuífero semiconfinado
 // W(u, β) = ∫_u^∞ (1/y) exp(-y - β²/(4y)) dy,  β = r/L. Error relativo < 1e-13 para u ≤ 60 y β ≤ 20.
@@ -106,24 +135,62 @@ function stehfest(F,t){
   return s*ln2;
 }
 
+// Inversión de Talbot fijo (Abate y Valkó 2004, M = 16) de F(P) = 2·K0(√q(P))/P en t = 1/(4u):
+// f(t) = (r/M)·[F(r)·e^{rt}/2 + Σ_k Re(e^{t·s_k}·F(s_k)·(1+iσ_k))], s_k = r·w_k, w_k = θ_k(cot θ_k + i), θ_k = kπ/M, r = 2M/(5t).
+// TAL guarda por nodo w_k, 1/w_k y C_k = e^{2M/5·w_k}(1+iσ_k)/w_k (6 números); se omiten los nodos con |C_k| < 1e-12·e^{2M/5} (quedan 12).
+// Boulton: q(P) = P·(P+c)/(P+a); curvas B (b > 0): q(P) = b·P/(P+a). Error relativo < 1e-10 (frente a mpmath).
+const TAL=(()=>{
+  const M=16, T=[];
+  for(let k=1;k<M;k++){
+    const th=k*Math.PI/M, ct=1/Math.tan(th), sg=th+(th*ct-1)*ct, e=Math.exp(0.4*M*th*ct), wr=th*ct, m=wr*wr+th*th;
+    const er=e*Math.cos(0.4*M*th), ei=e*Math.sin(0.4*M*th), fr=er-ei*sg, fi=ei+er*sg, cr=(fr*wr+fi*th)/m, ci=(fi*wr-fr*th)/m;
+    if(Math.hypot(cr,ci)>1e-12*Math.exp(0.4*M)) T.push(wr,th,wr/m,-th/m,cr,ci);
+  }
+  return Float64Array.from(T);
+})();
+function talbot(u,a,c,b){
+  const r=25.6*u, ar=a/r, cr0=c/r; let s=0.5*Math.exp(6.4)*K0(Math.sqrt(b?b/(1+ar):r*(1+cr0)/(1+ar)));
+  for(let j=0;j<TAL.length;j+=6){
+    const wr=TAL[j], wi=TAL[j+1], vr=TAL[j+2], vi=TAL[j+3], dr=1+ar*vr, di=ar*vi, dm=dr*dr+di*di; let qr, qi;
+    if(b){ qr=b*dr/dm; qi=-b*di/dm; }
+    else { const nr=1+cr0*vr, ni=cr0*vi, tr=(nr*dr+ni*di)/dm, ti=(ni*dr-nr*di)/dm; qr=r*(wr*tr-wi*ti); qi=r*(wr*ti+wi*tr); }
+    const mq=Math.sqrt(qr*qr+qi*qi), t=Math.sqrt((mq+Math.abs(qr))/2);
+    if(qr>=0) K0c(t,qi/(2*t)); else K0c(Math.abs(qi)/(2*t),qi<0?-t:t);
+    s+=TAL[j+4]*KR-TAL[j+5]*KI;
+  }
+  return s/8;
+}
+
 // Función de pozo de Boulton (drenaje diferido) en términos de u_A = r²S/(4Tt)
 // rB = r/B, g = Sy/S. Para tiempos cortos tiende a Theis con S y
 // para tiempos largos a Theis con S + Sy.
+// Transformada: 2·K0(√q)/P con q = P·(1 + g·aD/(P+aD)), aD = rB²/g, invertida por Talbot (u < 3). Para u ≥ 3, donde W es
+// pequeña y la inversión pierde precisión relativa, forma real exacta W = ∫_u^∞ e^{-y}/y·J(rB²/(4y), aD·(1/u−1/y)/4) dy, con la
+// función J de Goldstein J(x,y) = e^{-x-y}·Σ_n yⁿ/n!·Σ_{m≤n} x^m/m!, por Gauss-Laguerre de 24 nodos en y − u.
+// Error relativo < 1e-10 frente a mpmath para r/B ≤ 3 y 1 ≤ Sy/S ≤ 1e4 (salto < 2e-11 en u = 3).
 function Wb(u,rB,g){
-  if(!(u>0)) return Infinity;
-  if(!(g>0)||!(rB>0)) return W(u);
-  const tau=1/(4*u), aD=rB*rB/g;
-  const F=P=>{ const q2=P*(1+g*aD/(P+aD)); return 2*K0(Math.sqrt(q2))/P; };
-  return Math.max(0,stehfest(F,tau));
+  if(!(u>0)) return u===0?Infinity:NaN;
+  if(!(g>0)||!(rB>0)) return g===g&&rB===rB?W(u):NaN;
+  if(u>700) return 0;
+  const b2=rB*rB, aD=b2/g;
+  if(aD>1e90*u) return W(u*(1+g)); // u ≪ aD: Theis con S + Sy (y sin desbordes en Talbot)
+  if(u<3||aD+b2>100*u) return Math.max(0,talbot(u,aD,aD+b2,0));
+  let s=0;
+  for(const [x,w] of GLA){
+    const y=u+x, k=b2/(4*y), X=aD*x/(4*u*y); let t=1, c=1, S=1, J=1;
+    for(let n=1;n<500;n++){ t*=X/n; c*=k/n; S+=c; const d=t*S; J+=d; if(d<1e-17*J) break; }
+    s+=w*Math.exp(-u-k-X)*J/y;
+  }
+  return s;
 }
 
 // Curvas B de Boulton (tiempos largos, en u_B = r²Sy/(4Tt)): parten de la meseta 2·K0(r/B)
 // y tienden a Theis con Sy. Las curvas A coinciden con W(u, r/B) de Hantush.
 function WbB(u,rB){
-  if(!(u>0)) return Infinity;
-  if(!(rB>0)) return W(u);
+  if(!(u>0)) return u===0?Infinity:NaN;
+  if(!(rB>0)) return rB===rB?W(u):NaN;
   const b2=rB*rB;
-  return Math.max(0,stehfest(P=>2*K0(Math.sqrt(P*b2/(P+b2)))/P,1/(4*u)));
+  return b2>1e90*u?W(u):Math.max(0,talbot(u,b2,0,b2));
 }
 
 /* ---------- Soluciones dimensionales ---------- */
