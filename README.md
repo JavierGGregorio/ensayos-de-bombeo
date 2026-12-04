@@ -6,8 +6,6 @@ Aplicación web libre para interpretar ensayos de bombeo en hidrología subterr�
 
 También funciona sin conexión: es un único archivo `index.html` que se abre en cualquier navegador, sin instalar nada. Está disponible en **español** (por defecto), **inglés** y **portugués**.
 
-Desarrollado por **Ing. Javier Gregorio**.
-
 ![Ensayos de bombeo: ábaco de Walton con los datos ajustados](docs/captura.png)
 
 ## Métodos
@@ -151,3 +149,9 @@ Aplicativo web livre para interpretação de ensaios de bombeamento (Theis, Coop
 ## Licencia
 
 [MIT](LICENSE) © 2026 Javier Gregorio
+
+---
+
+Desarrollado por **Ing. Javier Gregorio**.
+
+Si el código te resulta útil, me gustaría saberlo. Las preguntas y los comentarios son bienvenidos en [javierggregorio@gmail.com](mailto:javierggregorio@gmail.com).
