@@ -237,12 +237,15 @@ function interpLog(pts,t){
 // 'line' sin 2 lecturas desde tfit para extrapolarlo, 'none' sin lecturas, 'dt' sus lecturas no abarcan dt
 function stepTest(data,steps,dt,tfit){
   const out=[]; let cum=0, bad=null;
+  // Cada escalón se extrapola con la curva de superposición de Jacob (Hantush 1964; H_n de Eden-Hazel):
+  // s = a_n + b_n·X_n(t), X_n = Σ_{i≤n} (ΔQ_i/Q_n)·log10(t − t_i); en el primer escalón X_1 = log10 t (recta semilogarítmica)
+  const X=(n,t)=>steps.slice(0,n+1).reduce((a,s,i)=>a+(s.Q-(i?steps[i-1].Q:0))*Math.log10(t-s.t0),0)/steps[n].Q;
   steps.forEach((st,n)=>{
     const t0=st.t0, t1=n+1<steps.length?steps[n+1].t0:Infinity;
     const own=data.filter(p=>p.t>t0&&p.t<=t1).map(p=>({t:p.t-t0,s:p.s,ta:p.t})).sort((a,b)=>a.t-b.t);
     const late=own.filter(p=>p.t>=tfit);
-    const lf=late.length>=2?linfit(late.map(p=>Math.log10(p.ta)),late.map(p=>p.s)):null, line=lf&&isFinite(lf.a)&&isFinite(lf.b)?lf:null;
-    if(line) line.at=t=>line.a+line.b*Math.log10(t);
+    const lf=late.length>=2?linfit(late.map(p=>X(n,p.ta)),late.map(p=>p.s)):null, line=lf&&isFinite(lf.a)&&isFinite(lf.b)?lf:null;
+    if(line) line.at=t=>line.a+line.b*X(n,t);
     // dt tiene que caer dentro de las lecturas del escalón (no se extrapola)
     const sObs=own.length&&dt>=own[0].t&&dt<=own[own.length-1].t?interpLog(own,dt):NaN;
     // sin la curva del escalón anterior no hay incremento: nunca se suma el descenso total

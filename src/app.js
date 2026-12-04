@@ -826,7 +826,8 @@ K.step={
     const F=frame(W,H,{xlog:1,x:[x0,x1],y:[y0,y1],ys,inv:st.opt.inv,xl:tr('ax.t',tuL(ds)),yl:tr('ax.s')});
     let g=F.g+F.clip;
     c.steps.forEach((o,n)=>{
-      if(o.line){ const ta=Math.max(o.t0+c.tfit,10**x0), tb=Math.min(n+1<c.steps.length?c.steps[n+1].t0+c.dt*1.4:o.t0+c.dur,10**x1); if(tb>ta) g+=`<line class="cd" x1="${F.X(ta)}" y1="${F.Y(o.line.a+o.line.b*Math.log10(ta))}" x2="${F.X(tb)}" y2="${F.Y(o.line.a+o.line.b*Math.log10(tb))}"/>`; }
+      // curva de superposición del escalón, extrapolada hasta el siguiente: muestreada en log(t − t₀)
+      if(o.line){ const ta=Math.max(o.t0+Math.max(c.tfit,c.dur*1e-3),10**x0), tb=Math.min(n+1<c.steps.length?c.steps[n+1].t0+c.dt*1.4:o.t0+c.dur,10**x1); if(tb>ta){ const pts=[]; for(let i=0;i<=40;i++){ const t=o.t0+(ta-o.t0)*((tb-o.t0)/(ta-o.t0))**(i/40); pts.push([F.X(t),F.Y(o.line.at(t))]); } g+=`<path class="cd" d="${pathOf(pts)}"/>`; } }
       const tx=o.t0+c.dt, x=F.X(tx);
       if(n>0&&isFinite(o.ds)) g+=`<line class="fl" x1="${x}" x2="${x}" y1="${F.Y(o.sPrev)}" y2="${F.Y(o.sObs)}"/><text x="${x+5}" y="${(F.Y(o.sPrev)+F.Y(o.sObs))/2+4}" class="ttl">Δs${sub(n+1)}</text>`;
       if(isFinite(o.sObs)) g+=`<circle class="mp" cx="${x}" cy="${F.Y(o.sObs)}" r="5"/>`;
@@ -1150,7 +1151,7 @@ function eqRows(mk){
       R.push(['e.fit','min Σ(s′_{obs} − s′_{calc})^2']);
       break;
     case 'hb':
-      R.push(['e.step','s_w = BQ + CQ^2'],['e.ext','s = a_n + b_n·log t'],['e.inc','Δs_n = s(t_{0n} + Δt) − s_{n−1}(t_{0n} + Δt)'],['e.cum','s_{w,n} = Σ_{i=1}^{n}Δs_i'],
+      R.push(['e.step','s_w = BQ + CQ^2'],['e.ext','s = a_n + b_n·H_n(t);;H_n = Σ_{i=1}^{n}ΔQ_i·log(t − t_{0i})'],['e.inc','Δs_n = s(t_{0n} + Δt) − s_{n−1}(t_{0n} + Δt)'],['e.cum','s_{w,n} = Σ_{i=1}^{n}Δs_i'],
         ['e.var','X = Q;;Y = {s_w|Q}'],['e.hb','Y = B + C·X'],['e.ror','s_w = BQ + CQ^P'],['e.eff','E = {BQ|BQ + CQ^2}·100 %']);
       break;
     case 'sim':

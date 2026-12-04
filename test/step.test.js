@@ -52,8 +52,49 @@ test('escalonado: escalón sin lecturas, Δt fuera de las lecturas y caudales ig
   assert.equal(C.stepTest(exData,exSteps(ex.Qs),180,ex.tfit).ok,true);
 });
 
+test('escalonado: la curva de superposición recupera B y C exactos en datos de Theis',()=>{
+  // Referencias con mpmath: B(Δt) = E1(rw²S/(4TΔt))/(4πT); con la recta en log t salían B +0,60 % y C −7,1 %
+  const a=synth([1306,1693,2423,3261,4094,5019],180,R180), r=C.stepTest(a.data,a.steps,100,60);
+  assert.equal(r.ok,true);
+  near(r.B,2.76309516547e-3,1e-6,'B (caudales del ejemplo 12, escalones de 180 min, Δt = 100 min)'); near(r.C,1.5e-7,1e-6,'C');
+  // escalones de 60 min, Δt = 50 min, tfit = 20 min (antes B = 2,6711·10⁻³ y C = 1,3709·10⁻⁷)
+  const b=synth([1000,2000,3000,4000],60,R60), q=C.stepTest(b.data,b.steps,50,20);
+  near(q.B,2.65277736797e-3,1e-6,'B (escalones de 60 min)'); near(q.C,1.5e-7,1e-6,'C (escalones de 60 min)');
+  // la curva del primer escalón sigue siendo la recta semilogarítmica
+  const o=r.steps[0];
+  for(const t of [70,120,280]) near(o.line.at(t),o.line.a+o.line.b*Math.log10(t),1e-12,'escalón 1 en t = '+t);
+});
+
+test('escalonado: superposición exacta con datos de Jacob, escalones desiguales y un caudal que baja',()=>{
+  // s = Σ ΔQ_i·(a + b·log10(t − t_i)) + C·Q_n²  ⇒  B(Δt) = a + b·log10 Δt y Δs_n = ΔQ_n·B(Δt) + C·(Q_n² − Q_{n−1}²)
+  const a=1e-3, b=7e-4, Cw=2e-7, Qs=[800,1500,1200,2600], t0s=[0,120,200,330], data=[];
+  Qs.forEach((Q,n)=>{ for(let k=1;k<=80;k++){ const t=t0s[n]+k; let s=Cw*Q*Q; for(let i=0;i<=n;i++) s+=(Qs[i]-(i?Qs[i-1]:0))*(a+b*Math.log10(t-t0s[i])); data.push({t,s}); } });
+  const r=C.stepTest(data,Qs.map((Q,n)=>({t0:t0s[n],Q})),60,30), B60=a+b*Math.log10(60);
+  assert.equal(r.ok,true);
+  near(r.B,B60,1e-9,'B'); near(r.C,Cw,1e-7,'C');
+  r.steps.forEach((o,n)=>{ if(n) near(o.ds,(Qs[n]-Qs[n-1])*B60+Cw*(Qs[n]**2-Qs[n-1]**2),1e-9,'Δs'+(n+1)); });
+});
+
+test('escalonado: ejemplo 12 (Clark 1977; tabla 14.1 de Kruseman y De Ridder)',()=>{
+  // Referencias de una implementación independiente (numpy) del mismo procedimiento con la curva de superposición;
+  // con la recta en log t eran Δs3..6 = 2,589 3,207 3,548 4,142, B = 3,0367·10⁻³, C = 1,4996·10⁻⁷, R² = 0,9922
+  const r=C.stepTest(exData,exSteps(ex.Qs),ex.dt,ex.tfit);
+  assert.equal(r.ok,true);
+  [4.226,1.38404,2.63384,3.303961,3.646067,4.255334].forEach((v,i)=>near(r.steps[i].ds,v,1e-6,'Δs'+(i+1)));
+  near(r.B,3.006805382e-3,1e-8,'B'); near(r.C,1.707460381e-7,1e-8,'C'); near(r.r2,0.995521425,1e-8,'R²');
+  // K&dR publican B = 3,26·10⁻³ d/m² y C = 1,45·10⁻⁷ d²/m⁵ (Q en m³/d, Δt = 100 min): una recta trazada por sus
+  // escalones 2-6, con incrementos leídos a ojo. La recta de mínimos cuadrados por sus seis sw/Q (tabla 14.2) da
+  // C = 1,75·10⁻⁷, a menos de 3 % del valor calculado (con la recta en log t, 1,50·10⁻⁷: −14,5 %)
+  const swK=[4.25,5.95,8.75,12.15,15.8,20], k=C.linfit(ex.Qs,swK.map((s,i)=>s/ex.Qs[i]));
+  near(r.C,k.b,0.03,'C frente a la tabla 14.2');
+});
+
 test('escalonado en la interfaz: mensajes en lugar de números y sin cuelgues',()=>{
   const {A,run}=loadApp(), ds=A.st().ds.step;
+  // ejemplo 12: cada extrapolación es una curva muestreada (41 puntos), no un segmento recto
+  const main0=run('__A.K.step.draw(900,520).svg'), cd=[...main0.matchAll(/<path class="cd" d="([^"]+)"/g)].map(m=>m[1]);
+  assert.equal(cd.length,6); cd.forEach(d=>assert.equal((d.match(/[ML]/g)||[]).length,41));
+  assert.ok(!/<line class="cd"/.test(main0)&&!/NaN/.test(main0));
   const Qs=ds.Qs, cases=[
     [()=>{ ds.Qs=Qs+'\n5800'; },/escalón 7/],                          // antes: draw2 no terminaba
     [()=>{ ds.Qs=Qs; ds.dur='240'; },/escalón 6/],                     // antes: draw2 no terminaba
