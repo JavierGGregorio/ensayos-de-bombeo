@@ -318,12 +318,14 @@ K.type={
     g+=`<path class="cf2" d="${pathOf(thA.filter(q=>q.w>0.005&&q.lx<=R.x[1]).map(q=>[F.X(10**q.lx),F.Y(q.w)]))}"/>`;
     g+=`<path class="cf2" d="${pathOf(thB.filter(q=>q.w>0.005&&q.lx+OFF<=R.x[1]+0.1).map(q=>[F.X(10**(q.lx+OFF)),F.Y(q.w)]))}"/>`;
     FAMA.boulton.forEach((v,i)=>{ const c=comp(v); g+=`<path class="cf2" d="${pathOf(c.pts)}"/>`; labs.push({x:F.X(10**c.xs),y:F.Y(c.pl),text:(i===0?'r/B = ':'')+fmt(v,1),anchor:'middle'}); });
-    const sel=comp(m.sh[0]); g+=`<path class="cv" d="${pathOf(sel.pts)}"/>`;
     // datos: los tempranos sobre las curvas A (S) y los tardíos sobre las curvas B (Sy)
     const P=tpts(ds,o,false).filter(p=>p.s>0), A=m.A, BA=m.B, BB=m.B*m.sh[1];
     const mc=curve('boulton',m.sh), pl=2*Core.K0(m.sh[0]);
     const cand=mc.filter(q=>q.w>=0.5*pl&&q.dw>0); const qmin=cand.length?cand.reduce((a,b)=>b.dw<a.dw?b:a):null;
-    const tsplit=qmin?10**qmin.lx*BA:Infinity;
+    const tsplit=qmin?10**qmin.lx*BA:Infinity, ls=qmin?qmin.lx:Infinity;
+    // curva resaltada: el modelo ajustado, con su Sy/S, partido y desplazado como los datos (las finas son el límite Sy/S → ∞)
+    const mpath=(c,x)=>pathOf(clip(c.filter(q=>q.w>0.005).map(q=>[F.X(x(q.lx)),F.Y(q.w)])));
+    g+=`<path class="cv" d="${mpath(mc.filter(q=>q.lx<=ls),lx=>10**lx)}"/><path class="cv" d="${mpath(mc.filter(q=>q.lx>=ls),lx=>10**(OFF+lx)/m.sh[1])}"/>`;
     const picks=[];
     for(const p of P){
       const isA=p.td<=tsplit, x=isA?p.td/BA:10**OFF*p.td/BB, y=p.s/A, use=p.on&&inR(p.t,m.rg);
@@ -335,6 +337,7 @@ K.type={
     const T=Q/(4*PI*A), S=4*T*BA/(r*r);
     g+=`<text x="${F.L+10}" y="${F.T+20}" class="ttl">${esc(F.sm?tr('ab.boulton').split(' · ')[0]:tr('ab.boulton'))}</text><text x="${F.L+10}" y="${F.T+38}">${esc(o.name)} · r = ${cl(r)} m · T = ${sig(T,3)} m²/d · S = ${sci(S,3)} · Sy = ${sig(S*m.sh[1],3)}</text>`;
     g+=`<circle class="pt" cx="${F.L+14}" cy="${F.T+52}" r="3.6"/><text x="${F.L+22}" y="${F.T+56}">uA = r²S/(4Tt)</text><circle class="pB" cx="${F.L+14}" cy="${F.T+70}" r="3.4"/><text x="${F.L+22}" y="${F.T+74}">uB = r²Sy/(4Tt)</text>`;
+    g+=`<line class="cv" x1="${F.L+8}" y1="${F.T+88}" x2="${F.L+21}" y2="${F.T+88}"/><text x="${F.L+27}" y="${F.T+92}">r/B = ${sig(m.sh[0],2)} · Sy/S = ${sig(m.sh[1],2)}</text>`;
     return {svg:g,geo:{F,handles:[],drag:null,picks}};
   },
   drawData(W,H){
@@ -1119,7 +1122,7 @@ function eqRows(mk){
       R.push(['e.sol','s = {Q|2πT}·K_0(r/L)'],['e.bessel','K_0(x) = ∫_{0}^{∞}e^{−x·cosh τ}dτ'],['e.mp','T = {Q·K_0(r/L)|2π·s};;L = {r|r/L}'],RES,FIT);
       break;
     case 'boulton':
-      R.push(['e.early','s = {Q|4πT}·W(u_A, r/B);;u_A = {r^2S|4Tt}'],['e.late','s = {Q|4πT}·W(u_B, r/B);;u_B = {r^2S_y|4Tt}'],
+      R.push(['e.early','s = {Q|4πT}·W(u_A, r/B);;u_A = {r^2S|4Tt}'],['e.late','s = {Q|4πT}·W(u_B, r/B);;u_B = {r^2S_y|4Tt}'],['e.validB','S_y/S > 10'],
         ['e.laplace','s̄(p) = {Q|2πTp}·K_0(r√{{p|T}(S + {αS_y|p + α})})'],['e.drain','B = √{{T|αS_y}};;{1|α} = {B^2S_y|T}'],
         ['e.mp','T = {Q·W|4π·s};;S = {4T·t·u_A|r^2};;S_y = {4T·t·u_B|r^2}'],KD,FIT);
       if(dv) R.push(BD);
