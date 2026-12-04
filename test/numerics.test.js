@@ -44,3 +44,28 @@ test('W(u) de Theis: referencias de mpmath y NaN',()=>{
   assert.equal(C.W(0),Infinity); assert.equal(C.W(800),0);
   isNaN_(C.W(NaN),'W(NaN)'); isNaN_(C.W(-1),'W(-1)');
 });
+
+/* ---------- Hantush ---------- */
+
+test('Wh: referencias de mpmath.quad con error relativo < 1e-11',()=>{
+  const ref=[[1e-6,1e-4,13.2357974902874573],[1e-3,0.1,4.82924292109232346],[0.01,0.1,3.81501652068086206],[1,0.2,0.21790444961167882],
+    [1,2,0.113893872749533436],[3,1,0.0121918371574873757],[5,3,7.77983903778070711e-4],[0.01,5,7.38219666808518855e-3],
+    [4,10,2.71275215753414936e-5],[1e-9,10,3.5560124632335303623e-5],[20,1e-3,9.83552517308917701e-11]];
+  for(const [u,b,v] of ref) near(C.Wh(u,b),v,1e-11,`Wh(${u}, ${b})`);
+  // W(β/2, β) = K0(β) (simetría W(u,β) + W(β²/(4u),β) = 2·K0(β))
+  for(const b of [0.02,0.6,2,20,60,200]) near(C.Wh(b/2,b),C.K0(b),1e-13,`Wh(${b/2}, ${b})`);
+  near(C.Wh(1e-305,1e-300),C.W(1e-305),1e-14,'Wh(1e-305, 1e-300)');
+});
+
+test('Wh: continua en los cambios de método (β = 1, u = β/2, u = 1)',()=>{
+  for(const u of [1e-6,0.01,0.3,0.5,2,10,40]){ const j=salto(b=>C.Wh(u,b),1,1e-14); assert.ok(j<1e-12,`β = 1, u = ${u}: ${j}`); }
+  for(const b of [1e-3,0.05,0.8,1,1.5,4,12,20]){ const j=salto(u=>C.Wh(u,b),b/2,1e-14); assert.ok(j<1e-12,`u = β/2, β = ${b}: ${j}`); }
+  for(const b of [0.1,0.5,3]){ const j=salto(u=>C.Wh(u,b),1,1e-14); assert.ok(j<1e-12,`u = 1, β = ${b}: ${j}`); }
+});
+
+test('Wh: límites y NaN',()=>{
+  assert.equal(C.Wh(0,0.1),2*C.K0(0.1)); assert.equal(C.Wh(0,0),Infinity); assert.equal(C.Wh(1,0),C.W(1)); assert.equal(C.Wh(1,-1),C.W(1));
+  near(C.Wh(1e-12,3),2*C.K0(3),1e-12,'u → 0 da 2·K0(β)'); near(C.Wh(0.3,1e-160),C.W(0.3),1e-15,'β → 0 da Theis');
+  assert.equal(C.Wh(800,1),0); assert.equal(C.Wh(1,Infinity),0);
+  isNaN_(C.Wh(NaN,1),'Wh(NaN, 1)'); isNaN_(C.Wh(1,NaN),'Wh(1, NaN)'); isNaN_(C.Wh(-1,1),'Wh(-1, 1)'); isNaN_(C.Wh(0,NaN),'Wh(0, NaN)');
+});

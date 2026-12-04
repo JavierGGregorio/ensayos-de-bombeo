@@ -55,25 +55,38 @@ function K0(x){
   return x>745?0:Math.exp(-x)*chb(8/x-2,K0B)/Math.sqrt(x);
 }
 
+// Nodos y pesos de Gauss-Legendre en [-1, 1], por Newton sobre la recurrencia de los polinomios
+function gaussLeg(n){
+  const X=[];
+  for(let i=0;i<n;i++){
+    let z=Math.cos(Math.PI*(i+0.75)/(n+0.5)), d=1;
+    for(let it=0;it<100;it++){ let p1=1,p2=0; for(let j=1;j<=n;j++){ const p3=p2; p2=p1; p1=((2*j-1)*z*p2-(j-1)*p3)/j; } d=n*(z*p1-p2)/(z*z-1); const z1=z; z-=p1/d; if(Math.abs(z-z1)<1e-15) break; }
+    X.push([z,2/((1-z*z)*d*d)]);
+  }
+  return X;
+}
+const GLE=gaussLeg(32);
+
 // Función de pozo de Hantush-Jacob para acuífero semiconfinado
-// W(u, β) = ∫_u^∞ (1/y) exp(-y - β²/(4y)) dy,  β = r/L
-// Se integra en v = ln y con Simpson compuesto.
+// W(u, β) = ∫_u^∞ (1/y) exp(-y - β²/(4y)) dy,  β = r/L. Error relativo < 1e-13 para u ≤ 60 y β ≤ 20.
+// β ≤ 1: serie convergente W = Σ (−x)ⁿ/n!·E_{n+1}(u), x = β²/(4u), con u ≥ β/2 (Hantush 1956; E_{n+1} por A&S 5.1.14);
+// si u < β/2, simetría W(u,β) = 2·K0(β) − W(β²/(4u),β). β > 1 (la serie pierde e^β de precisión): con x = (y−β/2)/√y,
+// W = (2/√β)·e^{-u-β²/(4u)}·∫_{x0}^∞ e^{-(x²−x0²)}·(2+x²/β)^{-1/2} dx, x0 = |u−β/2|/√u (la misma simetría si u < β/2),
+// por Gauss-Legendre de 32 nodos hasta e^{-38}.
 function Wh(u,beta){
-  if(!(u>0)) return beta>0?2*K0(beta):Infinity;
-  if(!(beta>0)) return W(u);
-  if(u>60) return 0;
+  if(!(u>0)) return u===0?(beta>0?2*K0(beta):beta===beta?Infinity:NaN):NaN;
+  if(!(beta>0)) return beta===beta?W(u):NaN;
   const b2=beta*beta/4;
-  const a=Math.log(u);
-  // por debajo de y = b2/60 el integrando es despreciable
-  const lo=Math.max(a,Math.log(b2/60));
-  const hi=Math.log(60);
-  if(lo>=hi) return 0;
-  const n=Math.max(40,2*Math.ceil((hi-lo)/0.04/2));
-  const h=(hi-lo)/n;
-  const f=v=>{ const y=Math.exp(v); return Math.exp(-y-b2/y); };
-  let s=f(lo)+f(hi);
-  for(let i=1;i<n;i++) s+=(i%2?4:2)*f(lo+i*h);
-  return s*h/3;
+  if(!(b2>0)) return W(u);
+  if(u>700||beta===Infinity) return 0;
+  if(beta<=1){
+    const S=(u,x)=>{ if(u>700) return 0; const e=Math.exp(-u); let E=W(u), t=1, s=E; for(let n=1;n<300;n++){ E=(e-u*E)/n; t*=-x/n; const d=t*E; s+=d; if(Math.abs(d)<=1e-17*Math.abs(s)) break; } return s; };
+    return u>=beta/2?S(u,b2/u):2*K0(beta)-S(b2/u,u);
+  }
+  const x0=Math.abs(u-beta/2)/Math.sqrt(u), L=38/(Math.sqrt(x0*x0+38)+x0); let s=0;
+  for(const [g,w] of GLE){ const y=L*(g+1)/2, x=x0+y; s+=w*Math.exp(-y*(y+2*x0))/Math.sqrt(2+x*x/beta); }
+  const F=s*L/Math.sqrt(beta)*Math.exp(-u-b2/u);
+  return u>=beta/2?F:2*K0(beta)-F;
 }
 
 // Inversión numérica de Laplace (Stehfest)
