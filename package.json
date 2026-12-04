@@ -1,0 +1,16 @@
+{
+  "name": "ensayos-de-bombeo",
+  "version": "1.0.0",
+  "description": "Interpretación de ensayos de bombeo con ábacos generados a partir de las ecuaciones: Theis, Cooper-Jacob, Thiem, Walton, Hantush-Jacob, De Glee, Boulton, Thiem-Dupuit, recuperación, ensayo escalonado y superposición.",
+  "author": "Ing. Javier Gregorio",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "build": "node build.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": ["hidrogeologia", "ensayo de bombeo", "pumping test", "Theis", "Hantush", "Boulton", "aquifer test"]
+}

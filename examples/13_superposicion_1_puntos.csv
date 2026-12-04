@@ -1,0 +1,7 @@
+# Ejemplo 13 · desagüe de una excavación de 80 × 80 m con cuatro pozos
+nombre,x,y
+a,40,40
+b1,40,0
+b2,0,40
+b3,80,40
+b4,40,80

@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Interpretación de ensayos de bombeo: Theis, Cooper-Jacob, Thiem, Walton, Hantush-Jacob, De Glee, Boulton, Thiem-Dupuit, recuperación, ensayo escalonado y superposición.">
+<meta name="author" content="Ing. Javier Gregorio">
+<title>Ensayos de bombeo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/*STYLE*/
+</style>
+<style id="svgcss">
+/*SVGCSS*/
+</style>
+</head>
+<body>
+<header class="band top">
+  <div>
+    <h1 data-i18n="app.title">Ensayos de bombeo</h1>
+    <p class="sub" data-i18n="app.sub">Interpretación de ensayos de bombeo con ábacos generados a partir de las ecuaciones</p>
+  </div>
+  <div class="lang">
+    <label for="iLang" data-i18n="lang">Idioma</label>
+    <select id="iLang"><option value="es">Español</option><option value="en">English</option><option value="pt">Português</option></select>
+  </div>
+</header>
+<nav class="groups band" id="groups" data-i18n-aria="nav.group"></nav>
+<nav class="methods band" id="methods" data-i18n-aria="nav.method"></nav>
+
+<main class="band work">
+  <section>
+    <div class="readout" id="readout"></div>
+    <div class="views" id="views" hidden></div>
+    <div class="fig" id="fig"><svg id="plot" role="img"></svg></div>
+    <div class="fig fig2" id="fig2" hidden><svg id="plot2" role="img"></svg></div>
+    <div class="shape" id="shape"></div>
+    <p class="hint" id="hint"></p>
+    <div class="bar">
+      <button class="b pri" id="bFit" data-i18n="b.fit">Ajuste automático</button>
+      <button class="b" id="bPng" data-i18n="b.png">Descargar PNG</button>
+      <button class="b" id="bSvg" data-i18n="b.svg">Descargar SVG</button>
+      <button class="b" id="bPdf" data-i18n="b.pdf">Lámina PDF para informe</button>
+      <button class="b" id="bCopy" data-i18n="b.copy">Copiar resultados</button>
+    </div>
+    <div class="msg" id="msg" role="status"></div>
+    <div class="calc" id="calc"></div>
+  </section>
+
+  <aside class="side" id="side">
+    <div class="card" id="cData"></div>
+    <div class="card" id="cOpt"></div>
+    <div class="card">
+      <h2 data-i18n="c.info">Ensayo</h2>
+      <label for="iProj" data-i18n="i.proj">Proyecto</label>
+      <input id="iProj" data-i="proj">
+      <label for="iSite" data-i18n="i.site">Sitio</label>
+      <input id="iSite" data-i="site">
+      <div class="row">
+        <div><label for="iWellP" data-i18n="i.wellP">Pozo de bombeo</label><input id="iWellP" data-i="wellP"></div>
+        <div><label for="iDate" data-i18n="i.date">Fecha</label><input id="iDate" data-i="date"></div>
+      </div>
+      <label for="iAuthor" data-i18n="i.author">Responsable</label>
+      <input id="iAuthor" data-i="author">
+    </div>
+    <div class="card" id="cField"></div>
+    <div class="card" id="cProj"></div>
+  </aside>
+</main>
+
+<footer class="band">
+  <p><b data-i18n="ft.credit">Desarrollado por Ing. Javier Gregorio.</b> <span data-i18n="ft.lic">Código abierto bajo licencia MIT. Funciona sin conexión.</span></p>
+  <p data-i18n="ft.note">Las funciones de pozo se calculan numéricamente.</p>
+  <p data-i18n="ft.sample">Los ejemplos se pueden reemplazar por datos propios.</p>
+</footer>
+<input type="file" id="iFile" accept=".json,application/json" hidden>
+<script>
+/*SCRIPTS*/
+</script>
+</body>
+</html>

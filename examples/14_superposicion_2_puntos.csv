@@ -1,0 +1,4 @@
+# Ejemplo 14 · pozo a 50 m de un río (borde de recarga)
+nombre,x,y
+rw,50.2,0
+P10,60,0

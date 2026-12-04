@@ -1,0 +1,153 @@
+# Ensayos de bombeo
+
+Aplicación web libre para interpretar ensayos de bombeo en hidrología subterránea. Genera los ábacos a partir de las ecuaciones, ajusta las curvas de forma manual (arrastrando los datos sobre el ábaco, como la hoja transparente sobre la curva patrón) o automática (mínimos cuadrados), y entrega el resultado listo para el informe.
+
+**Usar en línea: [javierggregorio.github.io/ensayos-de-bombeo](https://javierggregorio.github.io/ensayos-de-bombeo/)**
+
+También funciona sin conexión: es un único archivo `index.html` que se abre en cualquier navegador, sin instalar nada. Está disponible en **español** (por defecto), **inglés** y **portugués**.
+
+Desarrollado por **Ing. Javier Gregorio**.
+
+![Ensayos de bombeo: ábaco de Walton con los datos ajustados](docs/captura.png)
+
+## Métodos
+
+| Grupo | Método | Régimen | Datos |
+|---|---|---|---|
+| Acuífero confinado | Theis (ábaco W(u)) | transitorio | tiempo–descenso |
+| | Cooper-Jacob | transitorio | tiempo–descenso |
+| | Thiem | permanente | distancia–descenso |
+| | Jacob distancia–descenso | transitorio | distancia–descenso a un tiempo dado |
+| Acuífero semiconfinado | Walton (familia W(u, r/L)) | transitorio | tiempo–descenso |
+| | Hantush-Jacob | permanente | distancia–descenso |
+| | De Glee (K₀(r/L)) | permanente | distancia–descenso |
+| Acuífero libre | Theis y Jacob con descensos corregidos s′ = s − s²/2D | transitorio | tiempo–descenso |
+| | Boulton (curvas A y B, drenaje diferido) | transitorio | tiempo–descenso |
+| | Thiem-Dupuit | permanente | distancia–descenso |
+| Recuperación | Theis (recta s′ contra t/t′, forzada por (0, 0) o libre) | transitorio | tiempo desde la parada–descenso residual |
+| | Curva de recuperación Theis/Hantush | transitorio | ídem, con distancia r |
+| Ensayo escalonado | Hantush-Bierschenk y Rorabaugh, eficiencia del pozo | transitorio | tiempo–descenso en el pozo |
+| Superposición y bordes | Simulador de superposición con pozos imagen (borde de recarga o barrera) | transitorio | pozos y puntos de control |
+| | Distancia al pozo imagen desde un ensayo | transitorio | tiempo–descenso |
+
+En los métodos de tiempo–descenso se grafica además la **derivada logarítmica** ds/d ln t (en gris), útil para reconocer el flujo radial, el goteo, el drenaje diferido o el efecto de un borde.
+
+![Theis en los ejes del ensayo, con la derivada logarítmica en gris](docs/theis-datos.png)
+
+### Cómo se calculan las funciones de pozo
+
+- **W(u)** de Theis: integral exponencial E₁(u), por serie para u < 1 y fracción continua para u ≥ 1.
+- **W(u, r/L)** de Hantush: integración numérica de ∫ (1/y)·exp(−y − r²/4L²y) dy.
+- **K₀**: aproximaciones polinomiales de la función modificada de Bessel.
+- **Boulton**: inversión numérica de la transformada de Laplace (algoritmo de Stehfest). Las curvas A coinciden con W(u, r/B) y las curvas B tienden a Theis con Sy.
+
+Los resultados se verificaron contra valores tabulados de las funciones y contra los ejemplos incluidos (ver `test/`).
+
+## Uso
+
+1. Abrir `index.html` en el navegador.
+2. Elegir el grupo (confinado, semiconfinado, libre, recuperación, escalonado, superposición y bordes) y el método.
+3. Cargar el caudal, la distancia del piezómetro y los datos. Se pueden pegar dos columnas desde Excel, con coma o punto decimal.
+4. Ajustar: arrastrar los datos sobre el ábaco o usar **Ajuste automático**. En Walton y Boulton, los deslizadores eligen la curva de la familia. Tocando un punto se lo excluye; las barras azules marcan el tramo usado.
+5. Exportar: **Lámina PDF para informe** (ábaco con el resultado, datos de campo, resultados, cálculo y tabla de datos), PNG o SVG del gráfico, o copiar los resultados.
+
+En la recuperación de Theis, un selector junto al gráfico elige entre la recta forzada por (0, 0), que es la condición teórica cuando S′ = S (s′ = 0 para t/t′ = 1), y la recta libre, que además da la relación S′/S. El cálculo muestra la transmisividad con las dos variantes.
+
+Cada cálculo muestra primero la **aplicación a los datos** y debajo el bloque **Método y ecuaciones**, que explica el método, enumera sus hipótesis y muestra las ecuaciones que usa: la solución, la función de pozo, las aproximaciones y sus condiciones de validez, los despejes de los parámetros y, donde se grafica, la derivada. En los métodos que usan una recta (Cooper-Jacob, Thiem, Jacob distancia-descenso, Hantush-Jacob, Thiem-Dupuit, recuperación, Hantush-Bierschenk y pozo imagen) incluye el cambio de variable, la recta Y = a + b·X, lo que valen sus coeficientes y cómo se despejan los parámetros; en la aplicación a los datos aparece la recta ajustada con a, b y R². El bloque se puede plegar.
+
+![Aplicación a los datos y método y ecuaciones de Cooper-Jacob](docs/ecuaciones.png)
+
+En el ensayo escalonado se puede ampliar el gráfico: arrastrando un rectángulo sobre la zona, con los botones **+** y **−** o con Ctrl + rueda. Ya ampliado, la **mano** desplaza el gráfico; el botón del rectángulo vuelve a ese modo para ampliar otra zona. Doble clic o **Ver todo** vuelve al gráfico completo.
+
+![Ensayo escalonado ampliado, con la mano activa](docs/escalonado.png)
+
+Los proyectos se guardan y se abren como archivos `.json`. Cada grupo trae ejemplos que se pueden reemplazar por datos propios; los datos de los ejemplos también están en `examples/` como CSV.
+
+### Vista de ábaco
+
+En Theis, Walton, Boulton y De Glee el resultado se muestra sobre el ábaco completo, con toda la familia de curvas rotulada y los datos superpuestos en la posición del ajuste. Los ejes reales del ensayo (t y s) quedan arriba y a la derecha. El botón **Datos de campo** muestra la misma solución en los ejes del ensayo.
+
+![Ábaco de Boulton](docs/abaco-boulton.png)
+
+### Superposición y bordes
+
+El simulador calcula en planta los descensos de varios pozos, con curvas de igual descenso, y representa un río o lago (borde de recarga) o una barrera impermeable con pozos imagen. También calcula el caudal necesario para lograr un descenso objetivo en los puntos de control.
+
+![Simulador de superposición con pozos imagen](docs/superposicion.png)
+
+### Planillas de campo
+
+La tarjeta **Planilla de campo** descarga, para cada tipo de ensayo (bombeo a caudal constante, recuperación, escalonado y descensos estabilizados):
+
+- una planilla **Excel (.xlsx)** con datos generales, coordenadas y sistema de referencia, datos del pozo y del equipo, nivel estático, puntos de observación, control de caudal y una hoja de lecturas por punto con el cronograma de tiempos ya cargado. Calcula el descenso, la hora programada de cada lectura y la distancia de cada piezómetro a partir de las coordenadas. Al terminar, las columnas de tiempo y descenso se copian y se pegan en la aplicación;
+- la misma planilla en **PDF** para imprimir y llenar a mano.
+
+![Planilla de lecturas](docs/planilla.png)
+
+## Publicar en GitHub Pages
+
+1. Subir el repositorio a GitHub.
+2. En *Settings → Pages*, elegir *Deploy from a branch*, rama `main` y carpeta `/ (root)`.
+3. La aplicación queda en `https://<usuario>.github.io/<repositorio>/`.
+
+## Desarrollo
+
+El código fuente está en `src/` y no usa dependencias externas. `index.html` se genera con:
+
+```bash
+node build.js
+```
+
+Pruebas (Node 18 o superior):
+
+```bash
+node --test
+```
+
+```
+index.html        aplicación lista para usar (generada)
+src/
+  core.js         funciones de pozo, soluciones analíticas y ajustes
+  app.js          interfaz, gráficos, exportación
+  i18n.js         textos en español, inglés y portugués
+  examples.js     ejemplos incluidos
+  sheets.js       planillas de campo
+  pdf.js          generador de PDF sin dependencias
+  xlsx.js         generador de Excel sin dependencias
+  index.html, style.css, svg.css
+test/             pruebas automáticas
+examples/         datos de los ejemplos en CSV
+docs/             capturas
+build.js          arma index.html
+```
+
+## Referencias de los métodos
+
+- Theis, C. V. (1935). The relation between the lowering of the piezometric surface and the rate and duration of discharge of a well using ground-water storage. *Trans. Am. Geophys. Union* 16: 519–524.
+- Cooper, H. H. y Jacob, C. E. (1946). A generalized graphical method for evaluating formation constants and summarizing well-field history. *Trans. Am. Geophys. Union* 27: 526–534.
+- Thiem, G. (1906). *Hydrologische Methoden*. Leipzig.
+- Dupuit, J. (1863). *Études théoriques et pratiques sur le mouvement des eaux*. París.
+- De Glee, G. J. (1930). *Over grondwaterstromingen bij wateronttrekking door middel van putten*. Delft.
+- Hantush, M. S. y Jacob, C. E. (1955). Non-steady radial flow in an infinite leaky aquifer. *Trans. Am. Geophys. Union* 36: 95–100.
+- Walton, W. C. (1962). Selected analytical methods for well and aquifer evaluation. *Illinois State Water Survey Bulletin* 49.
+- Boulton, N. S. (1963). Analysis of data from non-equilibrium pumping tests allowing for delayed yield from storage. *Proc. Inst. Civil Eng.* 26: 469–482.
+- Prickett, T. A. (1965). Type-curve solution to aquifer tests under water-table conditions. *Ground Water* 3(3): 5–14.
+- Jacob, C. E. (1944). Notes on determining permeability by pumping tests under water-table conditions. *U.S. Geological Survey*, informe mimeografiado.
+- Jacob, C. E. (1947). Drawdown test to determine effective radius of artesian well. *Trans. Am. Soc. Civil Eng.* 112: 1047–1070.
+- Rorabaugh, M. I. (1953). Graphical and theoretical analysis of step-drawdown test of artesian well. *Proc. Am. Soc. Civil Eng.* 79: 1–23.
+- Hantush, M. S. (1964). Hydraulics of wells. En: Chow, V. T. (ed.), *Advances in Hydroscience* 1: 281–432.
+- Bierschenk, W. H. (1963). Determining well efficiency by multiple step-drawdown tests. *IASH Publ.* 64: 493–507.
+- Bourdet, D., Ayoub, J. A. y Pirard, Y. M. (1989). Use of pressure derivative in well-test interpretation. *SPE Formation Evaluation* 4(2): 293–302.
+- Stehfest, H. (1970). Algorithm 368: Numerical inversion of Laplace transforms. *Communications of the ACM* 13(1): 47–49.
+
+## English
+
+Free web app for pumping test analysis (Theis, Cooper-Jacob, Thiem, Walton, Hantush-Jacob, De Glee, Boulton, Thiem-Dupuit, recovery, step-drawdown and superposition with image wells). Type curves are generated from the equations and the result is shown over the full family of curves. Each method shows its explanation, assumptions and equations below the calculation, including the change of variable and line coefficients for the straight-line methods. It includes the log-derivative, a step-drawdown plot with zoom and pan, report sheets in PDF and field data sheets in Excel and PDF. Use it online at https://javierggregorio.github.io/ensayos-de-bombeo/ or open `index.html` in any browser; it works offline. Interface in Spanish, English and Portuguese.
+
+## Português
+
+Aplicativo web livre para interpretação de ensaios de bombeamento (Theis, Cooper-Jacob, Thiem, Walton, Hantush-Jacob, De Glee, Boulton, Thiem-Dupuit, recuperação, ensaio escalonado e superposição com poços imagem). As curvas-tipo são geradas a partir das equações e o resultado é mostrado sobre a família completa de curvas. Cada método mostra sua explicação, hipóteses e equações abaixo do cálculo, incluindo a mudança de variável e os coeficientes da reta nos métodos por reta. Inclui a derivada logarítmica, gráfico do ensaio escalonado com zoom e deslocamento, pranchas PDF para relatório e planilhas de campo em Excel e PDF. Use online em https://javierggregorio.github.io/ensayos-de-bombeo/ ou abra `index.html` em qualquer navegador; funciona offline. Interface em espanhol, inglês e português.
+
+## Licencia
+
+[MIT](LICENSE) © 2026 Javier Gregorio

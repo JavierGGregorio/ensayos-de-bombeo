@@ -1,0 +1,6 @@
+# Ejemplo 13 · desagüe de una excavación de 80 × 80 m con cuatro pozos
+x,y,Q_m3d
+0,0,1000
+80,0,1000
+0,80,1000
+80,80,1000
