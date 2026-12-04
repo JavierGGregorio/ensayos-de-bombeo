@@ -796,13 +796,22 @@ K.reccurve={
 
 // Ensayo escalonado: Hantush-Bierschenk y Rorabaugh
 function stepCalc(ds){
-  const Qs=String(ds.Qs||'').split(/[\s;\n]+/).map(num).filter(x=>x>0), qu=num(ds.Qu), dur=num(ds.dur), dt=num(ds.dt), tfit=num(ds.tfit);
+  const Qs=String(ds.Qs||'').split(/[\s;\n]+/).map(num).filter(x=>x>0), qu=num(ds.Qu), dur=num(ds.dur), dt=num(ds.dt), tfit=Math.max(0,num(ds.tfit)||0);
   const off=ds.off||[], P=parse(ds.txt).filter(p=>p.a>0).map(p=>({t:p.a,s:p.b,i:p.i,on:!off.includes(p.i)}));
   if(Qs.length<2||!(dur>0)||!(dt>0)||P.length<4) return null;
-  const steps=Qs.map((Q,n)=>({t0:n*dur,Q:Q*qu}));
-  const r=Core.stepTest(P.filter(p=>p.on),steps,dt,tfit>0?tfit:0);
-  const ro=r.steps.length>=3?Core.rorabaugh(r.steps.map(o=>o.Q),r.steps.map(o=>o.sw),r.B,r.C):null;
-  return {...r,ro,P,dur,dt,tfit,qu};
+  const steps=Qs.map((Q,n)=>({t0:n*dur,Q:Q*qu})), tu=tuL(ds);
+  const r=Core.stepTest(P.filter(p=>p.on),steps,dt,tfit), b=r.bad;
+  // Δt y el inicio de la extrapolación se cuentan desde el inicio de cada escalón; si falta un incremento no hay resultados
+  const err=!(dt<=dur)?tr('k.step.dt',sig(dt,3),tu,sig(dur,3)):!(tfit<dur)?tr('k.step.fit',sig(tfit,3),tu,sig(dur,3)):r.ok?'':!b?tr('k.step.Q'):b.why==='line'?tr('k.step.line',b.n,sig(tfit,3),tu):b.why==='none'?tr('k.step.none',b.n):tr('k.step.span',b.n,sig(dt,3),tu);
+  const ro=!err&&r.steps.length>=3?Core.rorabaugh(r.steps.map(o=>o.Q),r.steps.map(o=>o.sw),r.B,r.C):null;
+  return {...r,ok:!err,err,ro,P,dur,dt,tfit,qu};
+}
+// Mensaje centrado en el gráfico, partido en renglones
+function stepMsg(W,H,msg){
+  const ln=[]; let cur='';
+  for(const w of String(msg).replace(/(\d) /g,'$1\u00a0').split(' ')){ const t=cur?cur+' '+w:w; if(cur&&t.length*6.8>W-30){ ln.push(cur); cur=w; } else cur=t; }
+  if(cur) ln.push(cur);
+  return {svg:ln.map((l,i)=>`<text x="${W/2}" y="${H/2+(i-(ln.length-1)/2)*18+4}" text-anchor="middle">${esc(l)}</text>`).join(''),geo:null};
 }
 K.step={
   hint:()=>tr('h.step')+' '+tr('h.zoom'),
@@ -819,8 +828,8 @@ K.step={
     c.steps.forEach((o,n)=>{
       if(o.line){ const ta=Math.max(o.t0+c.tfit,10**x0), tb=Math.min(n+1<c.steps.length?c.steps[n+1].t0+c.dt*1.4:o.t0+c.dur,10**x1); if(tb>ta) g+=`<line class="cd" x1="${F.X(ta)}" y1="${F.Y(o.line.a+o.line.b*Math.log10(ta))}" x2="${F.X(tb)}" y2="${F.Y(o.line.a+o.line.b*Math.log10(tb))}"/>`; }
       const tx=o.t0+c.dt, x=F.X(tx);
-      if(n>0) g+=`<line class="fl" x1="${x}" x2="${x}" y1="${F.Y(o.sPrev)}" y2="${F.Y(o.sObs)}"/><text x="${x+5}" y="${(F.Y(o.sPrev)+F.Y(o.sObs))/2+4}" class="ttl">Δs${sub(n+1)}</text>`;
-      g+=`<circle class="mp" cx="${x}" cy="${F.Y(o.sObs)}" r="5"/>`;
+      if(n>0&&isFinite(o.ds)) g+=`<line class="fl" x1="${x}" x2="${x}" y1="${F.Y(o.sPrev)}" y2="${F.Y(o.sObs)}"/><text x="${x+5}" y="${(F.Y(o.sPrev)+F.Y(o.sObs))/2+4}" class="ttl">Δs${sub(n+1)}</text>`;
+      if(isFinite(o.sObs)) g+=`<circle class="mp" cx="${x}" cy="${F.Y(o.sObs)}" r="5"/>`;
     });
     for(const p of P){ const n=Math.min(c.steps.length-1,Math.floor((p.t-1e-9)/c.dur)); g+=p.on?`<circle class="${n%2?'ps2':'ps'}" cx="${F.X(p.t)}" cy="${F.Y(p.s)}" r="3"/>`:`<circle class="px" cx="${F.X(p.t)}" cy="${F.Y(p.s)}" r="3"/>`; }
     g+='</g>';
@@ -828,6 +837,7 @@ K.step={
   },
   draw2(W,H){
     const ds=DS(), c=stepCalc(ds); if(!c) return empty(W,H,'');
+    if(!c.ok) return stepMsg(W,H,c.err);
     const Qm=Math.max(...c.steps.map(o=>o.Q)), [x0,x1,xs]=linR(0,Qm*1.08,5);
     const yv=c.steps.map(o=>o.swQ), [y0,y1,ys]=linR(Math.min(0,...yv)*1.0,Math.max(...yv)*1.12,5);
     const F=frame(W,H,{x:[x0,x1],xs,y:[y0,y1],ys,xl:tr('ax.Q'),yl:'sw/Q (d/m²)'});
@@ -840,7 +850,8 @@ K.step={
     return {svg:g,geo:null};
   },
   res(){
-    const ds=DS(), c=stepCalc(ds); if(!c||!isFinite(c.B)) return null;
+    const ds=DS(), c=stepCalc(ds); if(!c) return null;
+    if(!c.ok) return {cells:[],lines:[],calc:`<h2>${esc(tr('k.t.step'))}</h2><p class="msg">${esc(c.err)}</p>`,calcT:[c.err]};
     const Qd_=num(ds.Qdes)*c.qu, sw=c.B*Qd_+c.C*Qd_*Qd_, E=c.B*Qd_/sw;
     const cells=[[tr('r.Bs'),`${sci(c.B,3)} <small>d/m²</small>`],[tr('r.Cs'),`${sci(c.C,3)} <small>d²/m⁵</small>`]];
     const lines=[[tr('r.Bs'),sci(c.B,3)+' d/m²'],[tr('r.Cs'),sci(c.C,3)+' d²/m⁵']];

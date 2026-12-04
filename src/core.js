@@ -224,7 +224,7 @@ function semilog(pts,origin){
 const corrLibre=(s,D)=>D>0?s-s*s/(2*D):s;
 
 // Ensayo escalonado: Hantush-Bierschenk
-// data: [{t (desde el inicio del ensayo), s}], steps: [{t0, Q}], dur, dt, tfit (tiempos en la misma unidad)
+// data: [{t (desde el inicio del ensayo), s}], steps: [{t0, Q}], dt, tfit (tiempos en la misma unidad; dt y tfit desde el inicio de cada escalón)
 function interpLog(pts,t){
   if(!pts.length) return NaN;
   if(t<=pts[0].t) return pts[0].s;
@@ -233,21 +233,26 @@ function interpLog(pts,t){
   }
   return pts[pts.length-1].s;
 }
+// Si un incremento no se puede calcular, ok = false y bad = {n, why} indica el escalón:
+// 'line' sin 2 lecturas desde tfit para extrapolarlo, 'none' sin lecturas, 'dt' sus lecturas no abarcan dt
 function stepTest(data,steps,dt,tfit){
-  const out=[]; let cum=0;
+  const out=[]; let cum=0, bad=null;
   steps.forEach((st,n)=>{
     const t0=st.t0, t1=n+1<steps.length?steps[n+1].t0:Infinity;
     const own=data.filter(p=>p.t>t0&&p.t<=t1).map(p=>({t:p.t-t0,s:p.s,ta:p.t})).sort((a,b)=>a.t-b.t);
     const late=own.filter(p=>p.t>=tfit);
-    const line=late.length>=2?linfit(late.map(p=>Math.log10(p.ta)),late.map(p=>p.s)):null;
-    const sObs=interpLog(own,dt);
-    let ds=sObs, sPrev=0;
-    if(n>0&&out[n-1].line){ sPrev=out[n-1].line.a+out[n-1].line.b*Math.log10(t0+dt); ds=sObs-sPrev; }
+    const lf=late.length>=2?linfit(late.map(p=>Math.log10(p.ta)),late.map(p=>p.s)):null, line=lf&&isFinite(lf.a)&&isFinite(lf.b)?lf:null;
+    if(line) line.at=t=>line.a+line.b*Math.log10(t);
+    // dt tiene que caer dentro de las lecturas del escalón (no se extrapola)
+    const sObs=own.length&&dt>=own[0].t&&dt<=own[own.length-1].t?interpLog(own,dt):NaN;
+    // sin la curva del escalón anterior no hay incremento: nunca se suma el descenso total
+    const sPrev=n?(out[n-1].line?out[n-1].line.at(t0+dt):NaN):0, ds=sObs-sPrev;
+    if(!bad&&!isFinite(ds)) bad=n&&!out[n-1].line?{n,why:'line'}:{n:n+1,why:own.length?'dt':'none'};
     cum+=ds;
     out.push({n:n+1,Q:st.Q,t0,line,sObs,sPrev,ds,sw:cum,swQ:cum/st.Q,pts:own});
   });
-  const fit=linfit(out.map(o=>o.Q),out.map(o=>o.swQ));
-  return {steps:out,B:fit?fit.a:NaN,C:fit?fit.b:NaN,r2:fit?fit.r2:NaN};
+  const fit=bad?null:linfit(out.map(o=>o.Q),out.map(o=>o.swQ)), ok=!!fit&&isFinite(fit.a)&&isFinite(fit.b);
+  return {steps:out,ok,bad,B:ok?fit.a:NaN,C:ok?fit.b:NaN,r2:ok?fit.r2:NaN};
 }
 // Rorabaugh: s = B·Q + C·Q^P
 function rorabaugh(Qs,ss,B0,C0){
