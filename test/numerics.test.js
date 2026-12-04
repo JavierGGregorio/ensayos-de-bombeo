@@ -191,3 +191,23 @@ test('De Glee: el ejemplo 5 queda en el interior (sin cotas activas)',()=>{
   const d=EX['leaky.dist'][1].d, f=C.fitDeGlee(d.data.map(([r,s])=>({r,s})),720/(2*Math.PI*300),200,'s');
   near(f.L,188.1355,1e-6,'L'); assert.deepEqual(f.bnd,[false,false]); assert.ok(f.se.every(v=>v>0),`se = ${f.se}`);
 });
+
+/* ---------- Regresión lineal ---------- */
+
+test('linfit: R² centrado (r2c) junto al R² sin centrar en las rectas por el origen (ejemplos 9 a 11)',()=>{
+  const ref={r1:[0.9963,0.9813],r2:[0.9940,0.7548],r3:[0.9741,0.9243]};
+  for(const ex of EX['rec']){
+    const d=ex.d, x=d.data.map(p=>Math.log10((d.tp+p[0])/p[0])), y=d.data.map(p=>p[1]), o=C.linfit(x,y,true), f=C.linfit(x,y,false);
+    near(o.r2,ref[ex.id][0],1e-4,`${ex.id}: R² sin centrar`); near(o.r2c,ref[ex.id][1],1e-4,`${ex.id}: R² centrado`);
+    assert.equal(f.r2c,f.r2); assert.ok(o.r2c<=f.r2,`${ex.id}: la recta libre no puede ajustar peor`);
+  }
+});
+
+test('linfit con sumas centradas: igual que la fórmula con sumas brutas en datos normales y exacta con x desplazadas',()=>{
+  const d=EX['rec'][0].d, x=d.data.map(p=>Math.log10((d.tp+p[0])/p[0])), y=d.data.map(p=>p[1]), n=x.length, l=C.linfit(x,y);
+  let sx=0, sy=0, sxx=0, sxy=0; for(let i=0;i<n;i++){ sx+=x[i]; sy+=y[i]; sxx+=x[i]*x[i]; sxy+=x[i]*y[i]; }
+  const b=(n*sxy-sx*sy)/(n*sxx-sx*sx); near(l.b,b,1e-12,'pendiente'); near(l.a,(sy-b*sx)/n,1e-12,'ordenada');
+  const X=[], Y=[]; for(let i=0;i<20;i++){ X.push(1e8+i); Y.push(2+3*i+(i%3-1)*0.01); }
+  const s=C.linfit(X,Y), c=C.linfit(X.map(v=>v-1e8),Y); // sumas brutas: pendiente 3.117 en vez de 3.00005
+  near(s.b,c.b,1e-12,'pendiente con x ≈ 1e8'); near(s.r2,c.r2,1e-12,'R² con x ≈ 1e8'); near(s.a+s.b*1e8,c.a,1e-7,'recta en x = 1e8');
+});

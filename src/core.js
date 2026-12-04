@@ -261,21 +261,24 @@ function lm(res,p0,opt={}){
   return {p,sse:e,rms:Math.sqrt(e/m),se,cov,bnd,it,capped};
 }
 
-// Regresión lineal y = a + b·x (con opción de pasar por el origen)
+// Regresión lineal y = a + b·x (con opción de pasar por el origen), con sumas centradas
 function linfit(xs,ys,origin){
   const n=xs.length; if(n<(origin?1:2)) return null;
+  let mx=0,my=0; for(let i=0;i<n;i++){ mx+=xs[i]; my+=ys[i]; } mx/=n; my/=n;
+  let tss=0; for(let i=0;i<n;i++) tss+=(ys[i]-my)**2;
   if(origin){
     let sxy=0,sxx=0; for(let i=0;i<n;i++){ sxy+=xs[i]*ys[i]; sxx+=xs[i]*xs[i]; }
     const b=sxy/sxx; const rss=xs.reduce((a,x,i)=>a+(ys[i]-b*x)**2,0);
-    const syy=ys.reduce((a,y)=>a+y*y,0); // R² sin centrar, como en Excel con intersección = 0
-    return {a:0,b,r2:syy>0?1-rss/syy:1,rms:Math.sqrt(rss/n),n};
+    const syy=ys.reduce((a,y)=>a+y*y,0); // r2: R² sin centrar, como en Excel con intersección = 0; r2c: R² centrado (1 − RSS/TSS)
+    return {a:0,b,r2:syy>0?1-rss/syy:1,r2c:tss>0?1-rss/tss:1,rms:Math.sqrt(rss/n),n};
   }
-  let sx=0,sy=0,sxx=0,sxy=0;
-  for(let i=0;i<n;i++){ sx+=xs[i]; sy+=ys[i]; sxx+=xs[i]*xs[i]; sxy+=xs[i]*ys[i]; }
-  const b=(n*sxy-sx*sy)/(n*sxx-sx*sx), a=(sy-b*sx)/n;
-  const my=sy/n; let rss=0,tss=0;
-  for(let i=0;i<n;i++){ rss+=(ys[i]-a-b*xs[i])**2; tss+=(ys[i]-my)**2; }
-  return {a,b,r2:tss>0?1-rss/tss:1,rms:Math.sqrt(rss/n),n};
+  let sxx=0,sxy=0;
+  for(let i=0;i<n;i++){ sxx+=(xs[i]-mx)**2; sxy+=(xs[i]-mx)*(ys[i]-my); }
+  const b=sxy/sxx, a=my-b*mx;
+  let rss=0;
+  for(let i=0;i<n;i++) rss+=(ys[i]-a-b*xs[i])**2;
+  const r2=tss>0?1-rss/tss:1;
+  return {a,b,r2,r2c:r2,rms:Math.sqrt(rss/n),n};
 }
 
 /* ---------- Métodos de interpretación ---------- */
