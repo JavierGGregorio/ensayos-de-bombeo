@@ -269,6 +269,13 @@ function superpose(T,S,t,wells,bnd,x,y,rw){
   for(const w of all){ const r=Math.max(Math.hypot(x-w.x,y-w.y),rw||0.05); s+=sTheis(w.Q,T,S,r,t); }
   return s;
 }
+// Inversa de W: u tal que W(u) = w (bisección en ln u; 60 pasos llegan a la precisión de la máquina)
+function Winv(w){
+  if(!(w>0)) return NaN;
+  let a=-50, b=Math.log(700);
+  for(let k=0;k<60;k++){ const m=(a+b)/2; W(Math.exp(m))>w?a=m:b=m; }
+  return Math.exp((a+b)/2);
+}
 
-const Core={EULER,W,I0,K0,Wh,Wb,WbB,stehfest,sTheis,sHantush,sDeGlee,solve,inverse,lm,linfit,TYPE,fitType,fitDeGlee,semilog,corrLibre,interpLog,stepTest,rorabaugh,imageWells,superpose};
+const Core={EULER,W,I0,K0,Wh,Wb,WbB,stehfest,sTheis,sHantush,sDeGlee,solve,inverse,lm,linfit,TYPE,fitType,fitDeGlee,semilog,corrLibre,interpLog,stepTest,rorabaugh,imageWells,superpose,Winv};
 if(typeof module!=='undefined') module.exports=Core;
