@@ -175,3 +175,19 @@ test('lm: covarianza exacta de mínimos cuadrados en un modelo lineal, también 
   near(g.cov[0][0],g.sse/(m-1)/m,1e-8,'var(a) con b en la cota'); assert.deepEqual([g.cov[0][1],g.cov[1][0],g.cov[1][1],g.se[1]],[0,0,0,0]);
   const k=C.lm(res,[0,0],{iter:1}); assert.equal(k.capped,true); assert.equal(k.it,1);
 });
+
+/* ---------- De Glee ---------- */
+
+test('De Glee: si los descensos crecen con r, L se queda en su cota superior (1e6·r máx.) en vez de desbordar',()=>{
+  const P=[[10,0.06],[30,0.15],[90,0.3],[200,0.5]].map(([r,s])=>({r,s}));
+  for(const mode of ['s','log']){
+    const f=C.fitDeGlee(P,0.1,2000,mode); // antes: L = 1.8e308
+    near(f.L,2e8,1e-12,`L (${mode})`); assert.deepEqual(f.bnd,[false,true]); assert.equal(f.capped,false);
+    assert.ok(f.A>0&&isFinite(f.A)&&isFinite(f.rms),`A = ${f.A}, rms = ${f.rms}`); assert.equal(f.se[1],0);
+  }
+});
+
+test('De Glee: el ejemplo 5 queda en el interior (sin cotas activas)',()=>{
+  const d=EX['leaky.dist'][1].d, f=C.fitDeGlee(d.data.map(([r,s])=>({r,s})),720/(2*Math.PI*300),200,'s');
+  near(f.L,188.1355,1e-6,'L'); assert.deepEqual(f.bnd,[false,false]); assert.ok(f.se.every(v=>v>0),`se = ${f.se}`);
+});

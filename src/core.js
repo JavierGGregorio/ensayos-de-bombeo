@@ -304,10 +304,11 @@ function fitType(kind,pts,A0,B0,sh0,mode,fixShape){
   return {...u,rms,se:r.se,cov:c,bnd:r.bnd,capped:r.capped,it:r.it,seS:c?Math.sqrt(Math.max(0,c[0][0]+c[1][1]-2*c[0][1])):NaN};
 }
 
-// De Glee: s = A·K0(r/L)
+// De Glee: s = A·K0(r/L). Cotas: ln A en [−50, 50] y L entre r_min/100 (K0 ≤ 5e-45 en todos los puntos)
+// y 1e6·r_max (K0 ≈ ln(2L/r) − γ: indistinguible de Thiem), para que L no desborde con datos que no decaen con r.
 function fitDeGlee(pts,A0,L0,mode){
   const res=p=>pts.map(o=>{ const m=Math.exp(p[0])*K0(o.r/Math.exp(p[1])); return mode==='log'?Math.log(o.s)-Math.log(Math.max(m,1e-300)):o.s-m; });
-  const r=lm(res,[Math.log(A0),Math.log(L0)]);
+  const rs=pts.map(o=>o.r), r=lm(res,[Math.log(A0),Math.log(L0)],{lo:[-50,Math.log(Math.min(...rs)/100)],hi:[50,Math.log(Math.max(...rs)*1e6)]});
   const A=Math.exp(r.p[0]), L=Math.exp(r.p[1]);
   const rms=Math.sqrt(pts.reduce((a,o)=>a+(o.s-A*K0(o.r/L))**2,0)/pts.length);
   return {A,L,rms,se:r.se,cov:r.cov,bnd:r.bnd,capped:r.capped,it:r.it};
