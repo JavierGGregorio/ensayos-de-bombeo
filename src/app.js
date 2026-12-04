@@ -606,11 +606,12 @@ K.dist={
         h=h.replace('</h2>','</h2>'+`<p>${esc(tr('k.hjfit',sig(ds_,4),sig(f.r0,3)).split(';')[0])}; r₀ = ${sig(f.r0,3)} m.</p>`);
       }
       if(v==='hj'){
-        const L=f.r0/1.123, c=L*L/T, mx=Math.max(...f.P.map(p=>p.r))/L, ok=mx<0.16;
+        // r/L ≤ 0,05 (Kruseman y de Ridder); hasta 0,16 el descenso tiene error < 1 %, pero L y c, de la recta prolongada hasta s = 0, quedan sobrestimados
+        const L=f.r0/1.123, c=L*L/T, mx=Math.max(...f.P.map(p=>p.r))/L, lv=mx<=0.05?0:mx<0.16?1:2;
         cells.push([tr('r.L'),`${sig(L,3)} <small>m</small>`],[tr('r.c'),`${sig(c,3)} <small>d</small>`]); lines.push([tr('r.L'),sig(L,3)+' m'],[tr('r.c'),sig(c,3)+' d']);
         h=h.replace('</h2>','</h2>'+`<p>${esc(tr('k.hjfit',sig(ds_,4),sig(f.r0,3)))}</p>`);
         h+=`<p class="eq">L = r₀/1${dec}123 = <b>${sig(L,3)} m</b> · c = L²/T = <b>${sig(c,3)} d</b></p>`;
-        h+=`<p class="${ok?'ok':'bad'}">${esc(tr('k.hjok',sig(mx,2),tr(ok?'k.hjgood':'k.hjbad')))}</p>`;
+        h+=`<p class="${lv?'bad':'ok'}">${esc(tr('k.hjok',sig(mx,2),tr(['k.hjgood','k.hjwarn','k.hjbad'][lv])))}</p>`;
         calcT.push(`L = r0/1.123 = ${sig(L,3)} m; c = L²/T = ${sig(c,3)} d`);
         if(Dp>0){ cells.push([tr('r.Kp'),`${sci(Dp/c,3)} <small>m/d</small>`]); lines.push([tr('r.Kp'),sci(Dp/c,3)+' m/d']); h+=`<p>${esc(tr('k.kp',sig(Dp,3),sci(Dp/c,3)))}</p>`; }
       }
@@ -1115,7 +1116,7 @@ function eqRows(mk){
       if(dv) R.push(['e.deriv','{ds|d ln t} = {Q|4πT}·exp(−u − {r^2|4L^2u})'],BD);
       break;
     case 'hj':
-      R.push(['e.sol','s = {Q|2πT}·K_0(r/L)'],['e.approx','s ≈ {2,303Q|2πT}·log {1,123L|r}'],['e.valid','r/L < 0,16'],['e.var','X = log r;;Y = s'],LIN,
+      R.push(['e.sol','s = {Q|2πT}·K_0(r/L)'],['e.approx','s ≈ {2,303Q|2πT}·log {1,123L|r}'],['e.valid','r/L ≤ 0,05'],['e.var','X = log r;;Y = s'],LIN,
         ['e.coef','b = −{2,303Q|2πT} = −Δs;;a = −b·log(1,123L)'],['e.slope','T = {2,303Q|2π·Δs}'],['e.int','r_0 = 10^{−a/b};;L = {r_0|1,123}'],RES);
       break;
     case 'deglee':
