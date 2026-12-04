@@ -591,9 +591,11 @@ K.dist={
       if(v==='thiem'){
         cells.push([tr('r.R'),`${sig(f.r0,3)} <small>m</small>`]); lines.push([tr('r.R'),sig(f.r0,3)+' m']);
         h=h.replace('</h2>','</h2>'+`<p>${esc(tr('k.thiemfit',sig(ds_,4),sig(f.r0,3)))}</p>`);
-        const P=f.P.slice().sort((a,b)=>a.r-b.r), rows=[]; let sum=0;
-        for(let i=0;i<P.length;i++) for(let k=i+1;k<P.length;k++){ const a=P[i],b=P[k]; if(a.s===b.s) continue; const Tp=Q*Math.log(b.r/a.r)/(2*PI*(a.s-b.s)); rows.push([a,b,Tp]); sum+=Tp; }
+        const P=f.P.slice().sort((a,b)=>a.r-b.r), rows=[]; let sum=0, eq=0;
+        // los pares a la misma distancia no dan T (ln(r₂/r₁) = 0): se omiten y se avisa
+        for(let i=0;i<P.length;i++) for(let k=i+1;k<P.length;k++){ const a=P[i],b=P[k]; if(a.r===b.r){ eq++; continue; } if(a.s===b.s) continue; const Tp=Q*Math.log(b.r/a.r)/(2*PI*(a.s-b.s)); rows.push([a,b,Tp]); sum+=Tp; }
         if(rows.length){ h+=`<p>${esc(tr('k.pairs'))}</p><div class="scroll"><table><thead><tr><th>r₁ (m)</th><th>r₂ (m)</th><th>s₁ (m)</th><th>s₂ (m)</th><th>T (m²/d)</th></tr></thead><tbody>${rows.map(([a,b,Tp])=>`<tr><td>${sig(a.r,3)}</td><td>${sig(b.r,3)}</td><td>${fmt(a.s,3)}</td><td>${fmt(b.s,3)}</td><td>${sig(Tp,3)}</td></tr>`).join('')}<tr><td>${esc(tr('k.mean'))}</td><td></td><td></td><td></td><td><b>${sig(sum/rows.length,3)}</b></td></tr></tbody></table></div>`; lines.push([tr('k.pairs')+' · '+tr('k.mean'),sig(sum/rows.length,3)+' m²/d']); }
+        if(eq) h+=`<p class="note">${esc(tr('k.pairsr',eq))}</p>`;
       }
       if(v==='jdist'){
         const t=num(ds.t)/tf(ds);
@@ -620,7 +622,7 @@ K.dist={
       const bl=f.b/LN10, Kc=-Q/(PI*bl), R=f.r0, T0=Kc*D;
       cells.push([tr('r.K'),`${sig(Kc,3)} <small>m/d</small>`],[tr('r.T0'),`${sig(T0,3)} <small>m²/d</small>`],[tr('r.R'),`${sig(R,3)} <small>m</small>`]);
       lines.push([tr('r.K'),sig(Kc,3)+' m/d'],[tr('r.T0'),sig(T0,3)+' m²/d'],[tr('r.R'),sig(R,3)+' m']);
-      h=`<h2>${esc(tr('k.t.dupuit'))} · ${esc(tr('reg.p'))}</h2><p>${esc(tr('k.dup',sig(bl,4),sig(R,3)))}</p>`;
+      h=`<h2>${esc(tr('k.t.dupuit'))} · ${esc(tr('reg.p'))}</h2><p>${esc(tr('k.dup',sig(bl,4),sig(R,3),sig(-f.b,4)))}</p>`;
       h+=`<p class="eq">K = −Q / (π·pendiente) = ${fmt(Q,1)} m³/d / (π · ${sig(-bl,4)} m²) = <b>${sig(Kc,3)} m/d</b> · T₀ = K·H₀ = <b>${sig(T0,3)} m²/d</b></p>`.replace('pendiente',st.lang==='en'?'slope':st.lang==='pt'?'inclinação':'pendiente');
       calcT.push(`K = -Q/(pi·b) = ${sig(Kc,3)} m/d; T0 = K·H0 = ${sig(T0,3)} m²/d; R = ${sig(R,3)} m`);
       const lt=Core.linfit(f.P.map(p=>Math.log10(p.r)),f.P.map(p=>p.s));
@@ -630,7 +632,7 @@ K.dist={
       if(rw>0&&isFinite(Tt)){
         const swT=Q/(2*PI*Tt)*Math.log(Rt/rw), hw=Math.sqrt(Math.max(0,D*D-Q/(PI*Kc)*Math.log(R/rw))), swD=D-hw;
         h+=`<p>${esc(tr('k.pred',sig(rw,3),fmt(swT,2),fmt(swD,2),`${sig(Q/24/swT,3)} / ${sig(Q/24/swD,3)}`))}</p>`;
-        lines.push([tr('r.sw')+' (rw)',`${fmt(swT,2)} m (Thiem) · ${fmt(swD,2)} m (Dupuit)`]);
+        lines.push([tr('r.swr',sig(rw,3)),`${fmt(swT,2)} m (Thiem) · ${fmt(swD,2)} m (Dupuit)`]);
       }
     }
     h=v==='dupuit'?h.replace('<p class="eq">K = ',lineP(tr('k.xlnr'),'H₀² − h²',f.a,f.b/LN10,f.r2)+'<p class="eq">K = '):h.replace('<p class="eq">T = ',lineP(tr('k.xlogr'),'s',f.a,f.b,f.r2)+'<p class="eq">T = ');
@@ -1129,8 +1131,8 @@ function eqRows(mk){
       if(dv) R.push(BD);
       break;
     case 'dupuit':
-      R.push(['e.dupuit','Q = {πK(H_0^2 − h^2)|ln(R/r)};;h = H_0 − s'],['e.var','X = ln r;;Y = H_0^2 − h^2'],LIN,['e.coef','b = −{Q|πK};;a = −b·ln R'],
-        ['e.slope','K = −{Q|π·b}'],['e.R','R = e^{−a/b}'],['e.T0','T_0 = K·H_0'],['e.pairs','K = {Q·ln(r_2/r_1)|π(h_2^2 − h_1^2)}'],['e.corrD','H_0^2 − h^2 = 2H_0·(s − {s^2|2H_0})']);
+      R.push(['e.dupuit','Q = {πK(H_0^2 − h^2)|ln(R/r)};;h = H_0 − s'],['e.var','X = ln r;;Y = H_0^2 − h^2'],LIN,['e.coef','b = −{Q|πK} = −{Δ|2,303};;a = −b·ln R'],
+        ['e.slope','K = −{Q|π·b} = {2,303Q|π·Δ}'],['e.R','R = e^{−a/b}'],['e.T0','T_0 = K·H_0'],['e.pairs','K = {Q·ln(r_2/r_1)|π(h_2^2 − h_1^2)}'],['e.corrD','H_0^2 − h^2 = 2H_0·(s − {s^2|2H_0})']);
       break;
     case 'recline':
       R.push(['e.rec','s′ = {Q|4πT}·[W(u) − W(u′)]'],['e.u','u = {r^2S|4Tt};;u′ = {r^2S′|4Tt′};;t = t_p + t′'],
