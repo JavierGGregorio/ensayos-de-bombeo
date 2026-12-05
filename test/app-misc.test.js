@@ -31,3 +31,59 @@ test('sci en un resultado: el simulador muestra S = 9,9999·10⁻⁵ como 1,00·
   const s=A.st(); s.lang='es'; const k=A.method('sim'), ds=A.example(0); ds.S='9,9999e-5';
   const r=k.res(); assert.ok(r.calc.includes('S = 1,00·10⁻⁴')&&r.calcT[0].includes('S = 1,00·10⁻⁴'),r.calcT[0]);
 });
+
+/* ---------- Pozo imagen ---------- */
+
+// Ejemplo 15 con el tramo por defecto [0,1204; 0,9575] d, u < 0,01 y derivada; referencias independientes con mpmath: recta de Jacob por
+// mínimos cuadrados en log t, s(t*) por interpolación logarítmica, u′ = E1⁻¹(4πT·|sᵢ|/Q) por findroot y Bourdet con L = 0,2 en ln t
+const img=()=>{ const s=A.st(); s.lang='es'; s.opt.ulim='0.01'; s.opt.deriv=true; const k=A.method('imgdist'), ds=A.example(0), o=A.obsOf(ds), g=k.draw(900,600); return {k,ds,o,m:o.m.imgdist,g,P:A.tpts(ds,o,false)}; };
+
+test('pozo imagen: r′ en el ejemplo 15 con t* = 40 d y con la lectura de 40 d excluida (t* pasa a 30 d)',()=>{
+  const {k,ds,o,m,P}=img(); let c=k.calc(ds,o,m);
+  near(c.T,527.243817796576,1e-10,'T'); near(c.S,0.116398657294736,1e-10,'S'); assert.equal(c.ts,40);
+  near(c.si,0.606238457117,1e-9,'sᵢ en 40 d'); near(c.up,0.0357528381138,1e-9,'u′'); near(c.ri,160.970767711223,1e-9,'r′ con t* = 40 d');
+  assert.equal(k.res().cells[2][1],'161 <small>m</small>');
+  o.off=[P.find(p=>p.t===40).i]; k.draw(900,600); c=k.calc(ds,o,m);
+  assert.equal(c.ts,30,'t* efectivo: la última lectura incluida'); assert.equal(m.ts,40,'m.ts no cambia');
+  near(c.si,0.540763490268,1e-9,'sᵢ en 30 d'); near(c.ri,163.11740180708,1e-9,'r′ con la lectura de 40 d excluida'); // con s congelada en 40 d: 212,5 m
+});
+
+test('pozo imagen: la derivada de Bourdet usa solo las lecturas incluidas',()=>{
+  const {k,o,g,P}=img(), dv=svg=>[...svg.matchAll(/<circle class="dv" cx="([^"]+)" cy="([^"]+)" r="3.2"/g)].map(m=>[+m[1],+m[2]]); // (la leyenda usa r = 3,4)
+  assert.equal(dv(g.svg).length,26,'26 lecturas interiores');
+  o.off=[P.find(p=>p.t===5).i]; const g2=k.draw(900,600), d=dv(g2.svg), F=g2.geo.F;
+  assert.equal(d.length,25,'con una lectura excluida, un marcador menos'); assert.ok(!d.some(([x])=>Math.abs(x-F.X(5))<1e-6),'sin marcador en la lectura excluida');
+  // sus vecinas toman como punto siguiente la lectura de 6 d (con la de 5 d: 0,353314 y 0,354896)
+  for(const [t,v] of [[2.5,0.353026040527584],[3,0.349613398369909]]){ const q=d.find(([x])=>Math.abs(x-F.X(t))<1e-6); assert.ok(q,`marcador en ${t} d`); near(q[1],F.Y(v),1e-9,`derivada en ${t} d`); }
+});
+
+test('pozo imagen: la barra derecha del tramo no lo invierte aunque la última lectura incluida quede antes de su inicio',()=>{
+  const {k,o,m,P}=img(); o.off=P.filter(p=>p.t>0.1).map(p=>p.i);
+  k.draw(900,600).geo.handles[1].set(50);
+  assert.ok(m.rg[1]>m.rg[0],`rg = ${m.rg}`); near(m.rg[1],m.rg[0]*1.02,1e-12,'rg[1] = rg[0]·1,02'); // antes: [0,1204; 0,0784]
+  o.off=[]; k.draw(900,600).geo.handles[1].set(50); near(m.rg[1],40/1.02,1e-12,'con todas las lecturas se detiene antes de t*');
+});
+
+test('pozo imagen: sin lecturas incluidas después del tramo no se informa «sin borde» sino que falta una lectura posterior',()=>{
+  const {k,ds,o,m,P}=img(); o.off=P.filter(p=>p.t>0.7).map(p=>p.i);
+  const g=k.draw(900,600), c=k.calc(ds,o,m), r=k.res();
+  assert.equal(c.ts,0.7); assert.equal(c.after,false); assert.equal(c.none,true);
+  assert.deepEqual(r.cells.slice(2).map(x=>x[1]),['—','—'],'r′ y borde sin valor (antes: «Sin borde»)');
+  assert.ok(r.calcT.includes('Ninguna lectura incluida queda después del tramo de Jacob, que termina en 0,957 d: sin ellas no se puede medir el efecto del borde. Incluya lecturas posteriores o corra el tramo hacia tiempos menores.'),r.calcT.join(' | '));
+  assert.ok(!r.calcT.some(t=>/casi nula|sᵢ =/.test(t)),'ni sᵢ ni «no se detecta efecto de borde»'); assert.ok(!g.svg.includes('>sᵢ<'),'sin la marca de sᵢ');
+  o.off=P.filter(p=>p.t>1).map(p=>p.i); k.draw(900,600); const c2=k.calc(ds,o,m);
+  assert.equal(c2.after,true); assert.equal(c2.ts,1); assert.equal(k.res().cells[3][1],'Barrera impermeable');
+});
+
+test('pozo imagen: el aviso de que ningún tramo sirve sugiere un límite de u mayor solo si las opciones lo tienen',()=>{
+  let {k}=img(); assert.match(k.res().calcT[0],/ningún tramo .* Puede aceptar un límite de u mayor \(Opciones: validez de Jacob\)/,'ejemplo 15 con u < 0,01');
+  // datos exactos de Theis con un borde de recarga a r′ = 40 m (r = 10 m, T = 500 m²/d, S = 1e-3) y el tramo 3,16e-4 a 1e-3 d:
+  // el aviso sale también con u < 0,1, el mayor de los límites de las opciones
+  const {ds,o}=img(), C=A.Core, Q=A.Qd(ds), ts=[]; for(let l=-6;l<=0.0001;l+=0.25) ts.push(+(10**l).toPrecision(4));
+  o.r='10'; o.txt=ts.map(t=>[t,(C.sTheis(Q,500,1e-3,10,t)-C.sTheis(Q,500,1e-3,40,t)).toFixed(6)].join('\t')).join('\n');
+  k.draw(900,600); Object.assign(o.m.imgdist,{rg:[3.162e-4,1e-3],ts:1});
+  const s=A.st(); s.opt.ulim='0.05'; assert.match(k.res().calcT[0],/ningún tramo .* Puede aceptar un límite de u mayor/);
+  s.opt.ulim='0.1'; const t=k.res().calcT[0];
+  assert.match(t,/ningún tramo .* El límite de u ya es el mayor de las opciones: tome T, S y r′ como aproximados\.$/); assert.ok(!t.includes('límite de u mayor'),t);
+  assert.match(k.opts(),/<option value="0\.1" selected>/,'la lista de opciones es la misma'); s.opt.ulim='0.01';
+});

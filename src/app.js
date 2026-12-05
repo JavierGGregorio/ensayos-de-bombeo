@@ -533,12 +533,13 @@ K.imgdist={
     const P=tpts(ds,o,false).filter(p=>p.on).sort((a,b)=>a.t-b.t), Q=Qd(ds);
     // t* no pasa de la última lectura incluida: más allá el descenso observado quedaría congelado
     const ts=Math.min(m.ts,P.length?P[P.length-1].t:m.ts), sObs=Core.interpLog(P,ts), sLine=j.a+j.b*Math.log10(ts/tf(ds)), si=sObs-sLine;
-    const none=Math.abs(si)<Math.max(0.005,0.01*Math.abs(sObs));
+    // after = false: ninguna lectura incluida queda después del tramo (exclusiones), t* cae dentro de él y sᵢ no mide el borde
+    const after=ts>m.rg[1]*1.00001, none=!after||Math.abs(si)<Math.max(0.005,0.01*Math.abs(sObs));
     // sᵢ = Q/(4πT)·W(u′) con W completa: la forma logarítmica subestima r′ cuando u′ no es pequeño
     const wi=4*PI*j.T*Math.abs(si)/Q, up=none?NaN:Core.Winv(wi), ri=Math.sqrt(4*j.T*(ts/tf(ds))*up/j.S);
     // parte de la pendiente que ya aporta el pozo imagen al final del tramo de Jacob: e^(−u′)
     const img=Math.exp(-ri*ri*j.S/(4*j.T*m.rg[1]/tf(ds)));
-    return {...j,ts,sObs,sLine,si,none,wi,up,ri,img,type:si>0?'barrera':'recarga'};
+    return {...j,ts,sObs,sLine,si,none,after,wi,up,ri,img,type:si>0?'barrera':'recarga'};
   },
   draw(W,H){
     const ds=DS(), o=obsOf(ds), r=num(o.r), Q=Qd(ds);
@@ -565,15 +566,16 @@ K.imgdist={
         g+=`<path class="cv" d="${pathOf(mod)}"/>`;
       }
       const xs=F.X(c.ts);
-      g+=`<line class="fl" x1="${xs+8}" x2="${xs+8}" y1="${F.Y(c.sLine)}" y2="${F.Y(c.sObs)}"/><text x="${xs+12}" y="${(F.Y(c.sLine)+F.Y(c.sObs))/2+4}" class="ttl">sᵢ</text>`;
+      if(c.after) g+=`<line class="fl" x1="${xs+8}" x2="${xs+8}" y1="${F.Y(c.sLine)}" y2="${F.Y(c.sObs)}"/><text x="${xs+12}" y="${(F.Y(c.sLine)+F.Y(c.sObs))/2+4}" class="ttl">sᵢ</text>`;
     }
     for(const d of dv) g+=`<circle class="dv" cx="${F.X(d.t)}" cy="${F.Y(d.d)}" r="3.2"/>`;
     for(const p of P){ const use=p.on&&inR(p.t,m.rg); g+=use?`<circle class="pt" cx="${F.X(p.t)}" cy="${F.Y(p.s)}" r="3.6"/>`:`<circle class="px" cx="${F.X(p.t)}" cy="${F.Y(p.s)}" r="3.6"/>`; }
     g+='</g>'+handles(F,m.rg)+handles(F,[tsE],'hd2');
     const ly=st.opt.inv?F.T+F.ph-44:F.T+20;
     g+=`<text x="${F.L+10}" y="${ly}" class="ttl">${esc(o.name)} · r = ${cl(r)} m</text>`+legend(F.L+10,ly+20,st.opt.deriv);
-    // el tramo de Jacob termina antes de t*, y t* queda entre el tramo y la última lectura incluida
-    const hs=m.rg.map((t,i)=>({px:F.X(t),set:v=>{ m.rg[i]=i===0?Math.min(v,m.rg[1]*0.98):Math.min(Math.max(v,m.rg[0]*1.02),tsE/1.02); }}));
+    // el tramo de Jacob termina antes de t*, y t* queda entre el tramo y la última lectura incluida; el tramo nunca se invierte, aunque
+    // las exclusiones dejen la última lectura incluida antes de su inicio (calc lo avisa con after = false)
+    const hs=m.rg.map((t,i)=>({px:F.X(t),set:v=>{ m.rg[i]=i===0?Math.min(v,m.rg[1]*0.98):Math.max(m.rg[0]*1.02,Math.min(v,tsE/1.02)); }}));
     hs.push({px:F.X(tsE),set:v=>{ m.ts=Math.min(tOn,Math.max(v,m.rg[1]*1.02)); }});
     return {svg:g,geo:{F,handles:hs,drag:null,picks:P.map(p=>({px:F.X(p.t),py:F.Y(p.s),toggle:()=>toggle(o,p.i)}))}};
   },
@@ -581,18 +583,20 @@ K.imgdist={
     const ds=DS(), o=obsOf(ds), m=o.m&&o.m.imgdist; if(!m||!m.rg) return null;
     const c=K.imgdist.calc(ds,o,m); if(!c) return null;
     const Q=Qd(ds), r=num(o.r);
-    const cells=[[tr('r.T'),`${sig(c.T,3)} <small>m²/d</small>`],[tr('r.S'),sci(c.S,3)],[tr('r.ri'),c.none?'—':`${sig(c.ri,3)} <small>m</small>`],[tr('r.bnd'),esc(c.none?tr('bnd.none'):tr('bnd.'+c.type))]];
-    const lines=[[tr('r.T'),sig(c.T,3)+' m²/d'],[tr('r.S'),sci(c.S,3)],[tr('r.ri'),c.none?'-':sig(c.ri,3)+' m'],[tr('r.bnd'),c.none?tr('bnd.none'):tr('bnd.'+c.type)]];
+    const cells=[[tr('r.T'),`${sig(c.T,3)} <small>m²/d</small>`],[tr('r.S'),sci(c.S,3)],[tr('r.ri'),c.none?'—':`${sig(c.ri,3)} <small>m</small>`],[tr('r.bnd'),!c.after?'—':esc(c.none?tr('bnd.none'):tr('bnd.'+c.type))]];
+    const lines=[[tr('r.T'),sig(c.T,3)+' m²/d'],[tr('r.S'),sci(c.S,3)],[tr('r.ri'),c.none?'-':sig(c.ri,3)+' m'],[tr('r.bnd'),!c.after?'-':c.none?tr('bnd.none'):tr('bnd.'+c.type)]];
     let h=`<h2>${esc(tr('k.t.img'))}</h2>`;
     h+=`<p>${esc(tr('k.jline',sig(m.rg[0],3),sig(m.rg[1],3),tuL(ds),sig(c.b,4),sig(c.t0*tf(ds),4)))}</p>`;
     h+=lineP(tr('k.xlogt',tuL(ds)),'s',c.a-c.b*Math.log10(tf(ds)),c.b,c.r2);
     h+=`<p class="eq">T = ${sig(c.T,3)} m²/d · S = ${sci(c.S,3)}</p>`;
     // con estos T, S y r′, u < ulim recién desde tu y el pozo imagen pesa más del 5 % desde tb (d): sin dos lecturas entre ambos no hay tramo que cumpla
     // las dos comprobaciones y correr las barras no sirve (con u ≥ 0,1 en el tramo, T, S y sobre todo r′ están demasiado sesgados para saberlo: primero va la barra izquierda)
+    // (un límite de u mayor solo se sugiere si las opciones lo tienen)
     const ul=num(st.opt.ulim), ok=c.umax<ul, tu=r*r*c.S/(4*c.T*ul), tb=c.ri*c.ri*c.S/(4*c.T*Math.log(20)), nowin=isFinite(tb)&&c.umax<0.1&&tpts(ds,o,false).filter(p=>p.on&&p.td>tu&&p.td<=tb).length<2;
-    const uT=nowin?tr('k.img6',sci(c.umax,2),fmt(100*c.img,c.img<0.1?1:0),fmt(ul,2),sig(tu*tf(ds),3),sig(tb*tf(ds),3),tuL(ds)):tr(ok?'k.uok':'k.ubad',sci(c.umax,2),fmt(ul,2)), k1=tr('k.img1',sig(c.ts,3),tuL(ds),sig(c.sObs,3),sig(c.sLine,3),sig(c.si,3)), tsd=c.ts/tf(ds), calcT=[uT,k1];
-    h+=`<p class="${ok&&!nowin?'ok':'bad'}">${esc(uT)}</p><p>${esc(k1)}</p>`;
-    if(c.none){ h+=`<p>${esc(tr('k.noimg'))}</p>`; calcT.push(tr('k.noimg')); }
+    const uT=nowin?tr('k.img6',sci(c.umax,2),fmt(100*c.img,c.img<0.1?1:0),fmt(ul,2),sig(tu*tf(ds),3),sig(tb*tf(ds),3),tuL(ds))+' '+(ULIM.some(v=>+v>ul)?tr('k.img6u'):tr('k.img6a')):tr(ok?'k.uok':'k.ubad',sci(c.umax,2),fmt(ul,2));
+    const k1=c.after?tr('k.img1',sig(c.ts,3),tuL(ds),sig(c.sObs,3),sig(c.sLine,3),sig(c.si,3)):tr('k.img7',sig(m.rg[1],3),tuL(ds)), tsd=c.ts/tf(ds), calcT=[uT,k1];
+    h+=`<p class="${ok&&!nowin?'ok':'bad'}">${esc(uT)}</p><p${c.after?'':' class="bad"'}>${esc(k1)}</p>`;
+    if(c.none){ if(c.after){ h+=`<p>${esc(tr('k.noimg'))}</p>`; calcT.push(tr('k.noimg')); } }
     else{
       h+=`<p class="eq">W(u′) = 4πT·|sᵢ|/Q = ${sig(c.wi,4)} → u′ = ${sci(c.up,3)}</p>`;
       h+=`<p class="eq">r′ = √(4T·t*·u′/S) = √(4 · ${sig(c.T,3)} m²/d · ${sig(tsd,4)} d · ${sci(c.up,3)} / ${sci(c.S,3)}) = <b>${sig(c.ri,3)} m</b></p>`;
@@ -1042,7 +1046,8 @@ K.sim={
 /* ---------- Opciones ---------- */
 function optChk(k,lab,show){ return show?`<label class="chk"><input type="checkbox" data-o="${k}" ${st.opt[k]?'checked':''}> ${esc(tr(lab))}</label>`:''; }
 function optRes(){ return `<label for="oRes">${esc(tr('o.res'))}</label><select id="oRes" data-o="res"><option value="s" ${st.opt.res==='s'?'selected':''}>${esc(tr('o.res.s'))}</option><option value="log" ${st.opt.res==='log'?'selected':''}>${esc(tr('o.res.log'))}</option></select>`; }
-function optUlim(){ return `<label for="oU">${esc(tr('o.ulim'))}</label><select id="oU" data-o="ulim">${['0.01','0.05','0.1'].map(v=>`<option value="${v}" ${st.opt.ulim===v?'selected':''}>${fmt(+v,2)}</option>`).join('')}</select>`; }
+const ULIM=['0.01','0.05','0.1']; // opciones de u límite (validez de Jacob); K.imgdist.res mira si hay una mayor
+function optUlim(){ return `<label for="oU">${esc(tr('o.ulim'))}</label><select id="oU" data-o="ulim">${ULIM.map(v=>`<option value="${v}" ${st.opt.ulim===v?'selected':''}>${fmt(+v,2)}</option>`).join('')}</select>`; }
 
 /* ---------- Paneles de datos ---------- */
 const inp=(k,lab,v,ph,attr='data-k')=>`<label for="d_${k}">${esc(lab)}</label><input id="d_${k}" ${attr}="${k}" value="${esc(v??'')}" ${ph?`placeholder="${esc(ph)}"`:''} inputmode="decimal">`;
