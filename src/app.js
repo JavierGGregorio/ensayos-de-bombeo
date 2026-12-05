@@ -260,8 +260,18 @@ function rangeShade(F,rg){ const a=Math.max(F.L,F.X(rg[0])), b=Math.min(F.L+F.pw
 function legend(x,y,deriv){ if(!deriv) return ''; return `<circle class="pt" cx="${x+4}" cy="${y-4}" r="3.6"/><text x="${x+12}" y="${y}">${esc(tr('lg.s'))}</text><circle class="dv" cx="${x+4}" cy="${y+14}" r="3.4"/><text x="${x+12}" y="${y+18}">${esc(tr('lg.d'))}</text>`; }
 
 /* ---------- Ajustes auxiliares ---------- */
+// Submuestra de una serie larga (registradores): a lo sumo n puntos repartidos en log t, ordenados por t (el primero de cada
+// intervalo de ancho rango/(n − 1) en ln t). Las series de n puntos o menos vuelven sin cambios.
+function logSub(P,n){
+  if(P.length<=n) return P;
+  const Q=P.slice().sort((a,b)=>a.t-b.t), l0=Math.log(Q[0].t), d=(Math.log(Q[Q.length-1].t)-l0)/(n-1), out=[];
+  if(!(d>0)) return Q.slice(0,n);
+  let k=-1; for(const p of Q){ const j=Math.round((Math.log(p.t)-l0)/d); if(j>k){ out.push(p); k=j; } }
+  return out;
+}
 function initType(type,P,sh){
-  // búsqueda en grilla de B con A óptimo en forma cerrada
+  // búsqueda en grilla de B con A óptimo en forma cerrada; es solo el punto de partida, así que bastan 40 puntos repartidos en log t
+  P=logSub(P,40);
   const f=Core.TYPE[type].f; let best=null;
   const t0=Math.log10(Math.min(...P.map(p=>p.t))), t1=Math.log10(Math.max(...P.map(p=>p.t)));
   for(let lb=t0-4;lb<=t1+1;lb+=0.1){
@@ -273,17 +283,30 @@ function initType(type,P,sh){
   }
   return best;
 }
+// Ajuste automático. Arranques: el punto actual (salvo en el ajuste silencioso) y la grilla de initType con la forma actual; en Boulton
+// también con r/B = 1 y Sy/S = 10, y si la forma queda en una cota o se llega al tope de iteraciones, con la grilla r/B ∈ {0,1; 0,3; 1}
+// × Sy/S ∈ {10; 100; 1000}; en Walton, si se llega al tope o r/L queda en 3, con r/L ∈ {0,01; 0,3; 1; 2; 3}. Gana el menor objetivo
+// del modo de residuos activo (s o log s); ante un empate queda el primero. Series largas (registradores): se ajusta una submuestra de
+// a lo sumo NSUB puntos repartidos en log t, los arranques se exploran con NEXP de ellos y el mejor se refina con los NSUB; el RMS y
+// los puntos usados se informan con toda la selección (en res).
+// Guarda en m: A, B, sh, se (de ln A, ln B y ln forma), seS (de ln S), cov, bnd (parámetros en una cota), capped, nfit (puntos ajustados) y nsel (seleccionados).
+const NSUB=300, NEXP=40;
 function fitTypeNow(ds,o,m,silent){
-  const type=M().type, nsh=Core.TYPE[type].shape.length, fix=st.opt.fix;
+  const type=M().type, nsh=Core.TYPE[type].shape.length, fix=st.opt.fix, mode=st.opt.res, f=Core.TYPE[type].f;
   const P=tpts(ds,o,M().corr).filter(p=>p.on&&p.s>0&&inR(p.t,m.rg));
   if(P.length<3+(fix?0:nsh)){ if(!silent) say(tr('msg.need3')); return false; }
-  const pts=P.map(p=>({t:p.td,s:p.s})), starts=[];
-  if(m.A>0&&m.B>0&&!silent) starts.push([m.A,m.B]);
-  const g=initType(type,pts,m.sh); if(g) starts.push([g.A,g.B]);
-  let f=null;
-  for(const [A0,B0] of starts){ const c=Core.fitType(type,pts,A0,B0,m.sh,st.opt.res,fix); if(c.A>0&&c.B>0&&isFinite(c.rms)&&(!f||c.rms<f.rms)) f=c; }
-  if(!f) return false;
-  m.A=f.A; m.B=f.B; m.sh=f.sh; m.auto=true; m.se=f.se; return true;
+  const pts=logSub(P,NSUB).map(p=>({t:p.td,s:p.s})), ex=logSub(pts,NEXP);
+  const ob=(c,Q)=>Q.reduce((a,p)=>{ const v=c.A*f(c.B/p.t,c.sh); return a+(mode==='log'?(Math.log(p.s)-Math.log(Math.max(v,1e-300)))**2:(p.s-v)**2); },0);
+  const fit=(Q,A0,B0,sh,b)=>{ const c=Core.fitType(type,Q,A0,B0,sh,mode,fix); return c.A>0&&c.B>0&&isFinite(c.rms)&&isFinite(c.ob=ob(c,Q))&&(!b||c.ob<b.ob*(1-1e-9))?c:b; };
+  let best=m.A>0&&m.B>0&&!silent?fit(pts,m.A,m.B,m.sh,null):null, e=ex===pts?best:null;
+  const from=sh=>{ const g=initType(type,ex,sh); if(g) e=fit(ex,g.A,g.B,sh,e); };
+  from(m.sh);
+  if(!fix&&type==='boulton'){ from([1,10]); if(e&&(e.capped||e.bnd.slice(2).some(Boolean))) for(const a of [0.1,0.3,1]) for(const b of [10,100,1000]) from([a,b]); }
+  if(!fix&&type==='walton'&&e&&(e.capped||e.bnd[2]&&e.sh[0]>1)) for(const a of [0.01,0.3,1,2,3]) from([a]);
+  best=ex===pts?e:e?fit(pts,e.A,e.B,e.sh,best):best;
+  if(!best) return false;
+  Object.assign(m,{A:best.A,B:best.B,sh:best.sh,auto:true,se:best.se,seS:best.seS,cov:best.cov,bnd:best.bnd,capped:best.capped,nfit:pts.length,nsel:P.length});
+  return true;
 }
 function ensureType(ds,o){
   const m=mst(o,st.method), ty=Core.TYPE[M().type];
@@ -300,7 +323,7 @@ function jacobDefault(ds,o,P){
   const r=num(o.r), Q=Qd(ds), on=P.filter(p=>p.on&&p.s>0).sort((a,b)=>a.t-b.t);
   const tmin=Math.min(...P.map(p=>p.t)), tmax=Math.max(...P.map(p=>p.t));
   if(on.length<4||!(r>0&&Q>0)) return [tmin,tmax];
-  const pts=on.map(p=>({t:p.td,s:p.s})), g=initType('theis',pts,[]);
+  const pts=logSub(on,NSUB).map(p=>({t:p.td,s:p.s})), g=initType('theis',pts,[]);
   if(!g) return [tmin,tmax];
   const f=Core.fitType('theis',pts,g.A,g.B,[],'s',true), T=Q/(4*PI*f.A), S=4*T*f.B/(r*r);
   const ok=on.filter(p=>r*r*S/(4*T*p.td)<num(st.opt.ulim));
