@@ -609,8 +609,9 @@ K.imgdist={
 
 // Distancia-descenso: Thiem, Jacob, Hantush-Jacob y Thiem-Dupuit
 function distPts(ds){ const off=ds.off||[]; return parse(ds.txt).filter(p=>p.a>0).map(p=>({r:p.a,s:p.b,i:p.i,on:!off.includes(p.i)})); }
+// En Thiem-Dupuit un descenso s ≥ H₀ es imposible (H₀² − h² deja de crecer con s): esos puntos no se ajustan ni se dibujan
 function distFit(ds){
-  const v=M().v, P=distPts(ds).filter(p=>p.on), H0=num(ds.D);
+  const v=M().v, H0=num(ds.D), P=distPts(ds).filter(p=>p.on&&(v!=='dupuit'||p.s<H0));
   if(P.length<2) return null;
   const yv=p=>v==='dupuit'?H0*H0-(H0-p.s)**2:p.s;
   if(v==='dupuit'&&!(H0>0)) return null;
@@ -621,9 +622,10 @@ K.dist={
   hint:()=>tr('h.dist'),
   draw(W,H){
     const ds=DS(), v=M().v, Q=Qd(ds), H0=num(ds.D);
-    const P=distPts(ds);
+    let P=distPts(ds);
     if(!(Q>0)||P.length<2) return empty(W,H,tr('msg.nodata'));
     if(v==='dupuit'&&!(H0>0)) return empty(W,H,tr('k.needH0'));
+    if(v==='dupuit'){ const sm=Math.max(...P.map(p=>p.s)); P=P.filter(p=>p.s<H0); if(P.length<2) return empty(W,H,tr('k.sD',sig(sm,3),'H₀',sig(H0,3))); }
     const f=distFit(ds), yv=p=>v==='dupuit'?H0*H0-(H0-p.s)**2:p.s;
     let [x0,x1]=logR(P.map(p=>p.r),1.5,2);
     if(f&&f.r0>0){ const l=Math.ceil(Math.log10(f.r0*1.3)); if(l>x1&&l<=x1+2) x1=l; }
@@ -689,8 +691,9 @@ K.dist={
       cells.push([tr('r.K'),`${sig(Kc,3)} <small>m/d</small>`],[tr('r.T0'),`${sig(T0,3)} <small>m²/d</small>`],[tr('r.R'),`${sig(R,3)} <small>m</small>`]);
       lines.push([tr('r.K'),sig(Kc,3)+' m/d'],[tr('r.T0'),sig(T0,3)+' m²/d'],[tr('r.R'),sig(R,3)+' m']);
       h=`<h2>${esc(tr('k.t.dupuit'))} · ${esc(tr('reg.p'))}</h2><p>${esc(tr('k.dup',sig(bl,4),sig(R,3),sig(-f.b,4)))}</p>`;
+      const sm=Math.max(...distPts(ds).map(p=>p.s)), sD=sm>=D?tr('k.sD',sig(sm,3),'H₀',sig(D,3)):''; if(sD) h+=`<p class="bad">${esc(sD)}</p>`;
       h+=`<p class="eq">K = −Q / (π·pendiente) = ${fmt(Q,1)} m³/d / (π · ${sig(-bl,4)} m²) = <b>${sig(Kc,3)} m/d</b> · T₀ = K·H₀ = <b>${sig(T0,3)} m²/d</b></p>`.replace('pendiente',st.lang==='en'?'slope':st.lang==='pt'?'inclinação':'pendiente');
-      calcT.push(`K = -Q/(pi·b) = ${sig(Kc,3)} m/d; T0 = K·H0 = ${sig(T0,3)} m²/d; R = ${sig(R,3)} m`);
+      calcT.push(`K = -Q/(pi·b) = ${sig(Kc,3)} m/d; T0 = K·H0 = ${sig(T0,3)} m²/d; R = ${sig(R,3)} m`); if(sD) calcT.push(sD);
       const lt=Core.linfit(f.P.map(p=>Math.log10(p.r)),f.P.map(p=>p.s));
       let Tt=NaN,Rt=NaN;
       if(lt&&lt.b<0){ Tt=LN10*Q/(2*PI*-lt.b); Rt=10**(-lt.a/lt.b); h+=`<p>${esc(tr('k.dupthiem',sig(Tt,3),sig(Rt,3)))}</p>`; lines.push(['T (Thiem)',sig(Tt,3)+' m²/d']); }
