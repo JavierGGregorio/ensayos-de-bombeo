@@ -284,21 +284,27 @@ function initType(type,P,sh){
   return best;
 }
 // Ajuste automático. Arranques: el punto actual, si lo hay (el ajuste anterior al rehacerlo, o el arrastrado al pulsar Ajustar), y la
-// grilla de initType con la forma actual; en Boulton también con r/B = 1 y Sy/S = 10, y si la forma queda en una cota o se llega al tope
-// de iteraciones, con la grilla r/B ∈ {0,1; 0,3; 1} × Sy/S ∈ {10; 100; 1000}; en Walton, si se llega al tope o r/L queda en 3, con
-// r/L ∈ {0,01; 0,3; 1; 2; 3}. Gana el menor objetivo del modo de residuos activo (s o log s); ante un empate queda el primero (así,
-// rehacer un ajuste que ya corresponde a la selección lo deja prácticamente igual). Series largas (registradores): se ajusta una
-// submuestra de a lo sumo NSUB puntos repartidos en log t, los arranques se exploran con NEXP de ellos y el mejor se refina con los
-// NSUB; el RMS y los puntos usados se informan con toda la selección (en res). silent: sin mensajes.
+// grilla de initType con la forma actual; en Boulton, cuyo objetivo tiene mínimos locales en el interior y junto a las cotas, también
+// con cada forma de BGRID (r/B = 0,01 lleva a datos sin drenaje diferido, con r/B y Sy/S en sus cotas mínimas); en Walton, si se llega
+// al tope o r/L queda en (o junto a) 3, con r/L ∈ {0,01; 0,3; 1; 2; 3}. Al rehacer en silencio un ajuste automático de forma libre
+// (cambiaron los puntos, el tramo o D), la grilla de Boulton se omite si el ajuste desde el anterior queda en su mismo estado (interior
+// o en las mismas cotas, sin tope): sigue ese mínimo, y un toque o una barra no recorre las doce formas. Gana el menor objetivo del
+// modo de residuos activo (s o log s); ante un empate queda el primero (así, rehacer un ajuste que ya corresponde a la selección lo
+// deja prácticamente igual). Series largas (registradores): se ajusta una submuestra de a lo sumo NSUB puntos repartidos en log t,
+// los arranques se exploran con NEXP de ellos y el mejor se refina con los NSUB; el RMS y los puntos usados se informan con toda la
+// selección (en res). silent: sin mensajes.
 // Guarda en m: A, B, sh, se (de ln A, ln B y ln forma), seS (de ln S), cov, bnd (parámetros en una cota), capped, nfit (puntos ajustados),
 // nsel (seleccionados) y key (la selección ajustada, typeKey).
-const NSUB=300, NEXP=40;
+const NSUB=300, NEXP=40, BGRID=[0.01,0.1,0.3,1].flatMap(a=>[10,100,1000].map(b=>[a,b]));
 // Selección con que se hace un ajuste automático: puntos excluidos, tramo, D de la corrección (métodos corregidos), modo de residuos y
 // forma fija. Si cambia (barras, puntos, 'Incluir todos', D, opciones o puntos excluidos en otro método del mismo pozo), ensureType
 // rehace el ajuste automático; res() da la nota de ajuste automático y los ± solo si coincide. El tramo está en los números del usuario
 // y B en días: al cambiar la unidad de tiempo se reescala B (onField) y no hace falta rehacerlo. Q y r no entran: T y S se calculan al
 // mostrarlos con los valores actuales.
 const typeKey=(ds,o,m)=>{ const D=num(ds.D); return [(o.off||[]).slice().sort((a,b)=>a-b),m.rg,M().corr&&D>0?D:0,st.opt.res,Core.TYPE[M().type].shape.length&&st.opt.fix?1:0].join('|'); };
+// Parámetro i de la forma en una cota del ábaco o a menos de tol de ella en ln (lm marca solo la cota exacta y a veces para un poco
+// antes, p. ej. r/B = 2,9973): −1 en la mínima, 1 en la máxima, 0 en el interior
+const atB=(type,sh,i,tol)=>{ const s=Core.TYPE[type].shape[i], l=Math.log(sh[i]); return l-Math.log(s.min)<=tol?-1:Math.log(s.max)-l<=tol?1:0; };
 function fitTypeNow(ds,o,m,silent){
   const type=M().type, nsh=Core.TYPE[type].shape.length, fix=st.opt.fix, mode=st.opt.res, f=Core.TYPE[type].f;
   const P=tpts(ds,o,M().corr).filter(p=>p.on&&p.s>0&&inR(p.t,m.rg));
@@ -306,11 +312,14 @@ function fitTypeNow(ds,o,m,silent){
   const pts=logSub(P,NSUB).map(p=>({t:p.td,s:p.s})), ex=logSub(pts,NEXP);
   const ob=(c,Q)=>Q.reduce((a,p)=>{ const v=c.A*f(c.B/p.t,c.sh); return a+(mode==='log'?(Math.log(p.s)-Math.log(Math.max(v,1e-300)))**2:(p.s-v)**2); },0);
   const fit=(Q,A0,B0,sh,b)=>{ const c=Core.fitType(type,Q,A0,B0,sh,mode,fix); return c.A>0&&c.B>0&&isFinite(c.rms)&&isFinite(c.ob=ob(c,Q))&&(!b||c.ob<b.ob*(1-1e-9))?c:b; };
+  // estado de la forma de un ajuste: en qué cota queda (o a menos de 1 % en ln de ella) cada parámetro. pv: el del ajuste automático
+  // que se rehace, si convergió con la forma libre y el mismo modo de residuos (el penúltimo campo de su clave; otro modo es otro objetivo)
+  const sb=c=>c.sh.map((_,i)=>atB(type,c.sh,i,0.01)).join(), pv=silent&&m.auto&&!m.capped&&m.bnd&&m.bnd.length===2+nsh&&String(m.key).endsWith(`|${mode}|0`)?sb(m):null;
   let best=m.A>0&&m.B>0&&isFinite(m.A*m.B)?fit(pts,m.A,m.B,m.sh,null):null, e=ex===pts?best:null;
   const from=sh=>{ const g=initType(type,ex,sh); if(g) e=fit(ex,g.A,g.B,sh,e); };
   from(m.sh);
-  if(!fix&&type==='boulton'){ from([1,10]); if(e&&(e.capped||e.bnd.slice(2).some(Boolean))) for(const a of [0.1,0.3,1]) for(const b of [10,100,1000]) from([a,b]); }
-  if(!fix&&type==='walton'&&e&&(e.capped||e.bnd[2]&&e.sh[0]>1)) for(const a of [0.01,0.3,1,2,3]) from([a]);
+  if(!fix&&type==='boulton'&&!(pv!==null&&best&&!best.capped&&sb(best)===pv)) BGRID.forEach(sh=>from(sh));
+  if(!fix&&type==='walton'&&e&&(e.capped||atB(type,e.sh,0,0.01)>0)) for(const a of [0.01,0.3,1,2,3]) from([a]);
   best=ex===pts?e:e?fit(pts,e.A,e.B,e.sh,best):best;
   if(!best) return false;
   Object.assign(m,{A:best.A,B:best.B,sh:best.sh,auto:true,se:best.se,seS:best.seS,cov:best.cov,bnd:best.bnd,capped:best.capped,nfit:pts.length,nsel:P.length,key:typeKey(ds,o,m)});
