@@ -59,6 +59,40 @@ test('De Glee: con L en su cota superior L y c no se dan como resultado, y un aj
   A.DS().m.deglee.capped=true; r=A.K.deglee.res(); assert.match(r.calc,/no convergió/); assert.ok(r.calcT.some(l=>/no convergió/.test(l)));
 });
 
+test('Curva de recuperación: cambiar Q, su unidad, la unidad de tiempo o los puntos excluidos rehace el ajuste',()=>{
+  // referencias: scipy (least_squares con la función de Hantush por cuadratura) sobre el ejemplo 11 con goteo
+  const chk=(lab,T,S,b)=>{ const m=A.DS().m.reccurve; near(m.T,T,1e-4,lab+': T'); near(m.S,S,1e-3,lab+': S'); near(m.b,b,1e-3,lab+': r/L');
+    const r=A.K.reccurve.res(); near(cnum(r,'Transmisividad T'),T,2e-3,lab+': T en el panel'); near(A.num(cell(r,'Almacenamiento S')),S,5e-3,lab+': S en el panel'); };
+  setup('reccurve',2); chk('ejemplo 11',798.5168,1.866278e-4,0.048481);
+  field('Qu','86.4'); chk('Q en L/s',68991.85,1.612465e-2,0.048481); // antes seguían T = 799 m²/d y S = 1,87·10⁻⁴
+  field('Qu','1'); field('Q','2000'); chk('Q = 2000 m³/d',1597.0335,3.732557e-4,0.048481);
+  field('Q','1000'); field('Tu','86400'); chk('tiempos en s',798.5168,3.110464e-6,0.048481);
+  field('Tu','1440'); chk('tiempos en min',798.5168,1.866278e-4,0.048481);
+  // toques sobre los dos primeros puntos y luego Incluir todos (antes quedaban T = 802 m²/d y S = 1,45·10⁻⁴)
+  tap(A.K.reccurve.draw(800,500).geo.picks[0]); tap(A.K.reccurve.draw(800,500).geo.picks[1]);
+  assert.deepEqual(A.DS().off,[0,1]); chk('sin los puntos 0 y 1',802.2982,1.454395e-4,0.042532);
+  click('inc'); chk('Incluir todos',798.5168,1.866278e-4,0.048481);
+  // sin Q no queda el ajuste anterior en el panel
+  field('Q',''); assert.equal(A.K.reccurve.res(),null); field('Q','1000');
+});
+
+test('Curva de recuperación: S o r/L en su cota, y S en el pozo de bombeo, se avisan en lugar de darse como resultado',()=>{
+  // ejemplo 11 sin goteo: S termina en su cota e⁻²⁵ = 1,39·10⁻¹¹, que antes se mostraba como resultado
+  let ds=setup('reccurve',2,{leaky:false}); assert.deepEqual(ds.m.reccurve.bnd,[false,true]); near(ds.m.reccurve.S,Math.exp(-25),1e-9,'S');
+  let r=A.K.reccurve.res(); assert.equal(cell(r,'Almacenamiento S'),'—'); assert.match(r.calc,/<p class="bad">S queda en su cota/);
+  assert.ok(r.calcT.some(l=>/^S queda en su cota/.test(l))); assert.match(r.calcT[0],/S = —/);
+  // recuperación exacta de Theis a 30 m con goteo: r/L termina en 10⁻⁴ (antes L = 300000 m y c = 1,8·10⁸ d)
+  ds=A.example(2); Object.assign(ds,{Q:'1000',Qu:'1',Tu:'1440',tp:'1440',r:'30',txt:tsv(THEIS30),off:[],m:{}}); A.st().opt.leaky=true; A.draw();
+  near(ds.m.reccurve.T,500,1e-4,'T'); near(ds.m.reccurve.S,1e-4,2e-3,'S'); assert.equal(ds.m.reccurve.bnd[2],true);
+  r=A.K.reccurve.res(); assert.equal(cell(r,'Factor de goteo L'),'—'); assert.equal(cell(r,'Resistencia c'),'—'); assert.match(r.calc,/r\/L queda en su cota inferior/);
+  // sin goteo el ajuste de esos datos es exacto y no hay avisos
+  A.st().opt.leaky=false; A.draw(); near(ds.m.reccurve.T,500,1e-6,'T'); near(ds.m.reccurve.S,1e-4,1e-5,'S'); assert.doesNotMatch(A.K.reccurve.res().calc,/class="bad"/);
+  // pozo de bombeo (r = 0,1 m) con goteo: T sale bien, pero antes se daban S = 0,41 (real 10⁻⁴), L = 1000 m y c = 2001 d
+  Object.assign(ds,{r:'0,1',txt:tsv(WELL01),m:{}}); A.st().opt.leaky=true; A.draw(); near(ds.m.reccurve.T,500,2e-3,'T');
+  r=A.K.reccurve.res(); for(const k of ['Almacenamiento S','Factor de goteo L','Resistencia c']) assert.equal(cell(r,k),'—',k);
+  assert.match(r.calc,/r &lt; 1 m \(pozo de bombeo\) la recuperación solo determina T/); near(cnum(r,'Transmisividad T'),500,2e-3,'T en el panel');
+});
+
 test('Recta de recuperación: el R² de la recta por (0, 0) es el centrado, comparable con el de la recta libre',()=>{
   for(let e=0;e<3;e++){
     setup('recline',e,{origin:true});

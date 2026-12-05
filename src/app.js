@@ -848,24 +848,28 @@ K.recline={
 function recModel(ds,T,S,b,tpr){ const r=num(ds.r), Q=Qd(ds), tp=num(ds.tp)/tf(ds), t1=tp+tpr; const u=r*r*S/(4*T*t1), u2=r*r*S/(4*T*tpr); return Q/(4*PI*T)*(Core.Wh(u,b)-Core.Wh(u2,b)); }
 K.reccurve={
   hint:()=>tr('h.reccurve'), fit:true,
+  // Datos de los que depende el ajuste guardado (T y S escalan con Q y S con la unidad de tiempo): si cambian Q, su unidad, la unidad de
+  // tiempo, tp, r o los puntos excluidos (también con 'Incluir todos los puntos' o al abrir un archivo), se rehace antes de dibujar o dar resultados
+  key:ds=>[Qd(ds),tf(ds),num(ds.tp),num(ds.r),[...(ds.off||[])].sort((a,b)=>a-b).join()].join('|'),
+  ensure(ds){ const m=mst(ds,'reccurve'); if(!(m.T>0)||m.leaky!==st.opt.leaky||m.key!==K.reccurve.key(ds)) K.reccurve.doFit(true); return m; },
   doFit(silent){
     const ds=DS(), m=mst(ds,'reccurve'), r=num(ds.r), Q=Qd(ds), leaky=st.opt.leaky;
     const P=recPts(ds).filter(p=>p.on&&p.s>0).map(p=>({t:p.tp/tf(ds),s:p.s}));
-    if(!(r>0)) return; if(P.length<3+(leaky?1:0)){ if(!silent) say(tr('msg.need3')); return; }
+    m.T=NaN; // si no se puede ajustar no queda el ajuste de otros datos
+    if(!(r>0&&Q>0&&num(ds.tp)>0)) return; if(P.length<3+(leaky?1:0)){ if(!silent) say(tr('msg.need3')); return; }
     const lf=Core.linfit(P.map(p=>Math.log10((num(ds.tp)/tf(ds)+p.t)/p.t)),P.map(p=>p.s),true);
     const T0=lf&&lf.b>0?LN10*Q/(4*PI*lf.b):100;
     let best=null; for(let ls=-7;ls<=-0.5;ls+=0.25){ const S=10**ls; const e=P.reduce((a,p)=>a+(p.s-recModel(ds,T0,S,leaky?0.05:0,p.t))**2,0); if(!best||e<best.e) best={S,e}; }
     const p0=[Math.log(T0),Math.log(best.S)]; if(leaky) p0.push(Math.log(0.05));
     const fit=Core.lm(p=>P.map(q=>q.s-recModel(ds,Math.exp(p[0]),Math.exp(p[1]),leaky?Math.exp(p[2]):0,q.t)),p0,{lo:[-20,-25,Math.log(1e-4)],hi:[25,0,Math.log(5)]});
-    Object.assign(m,{T:Math.exp(fit.p[0]),S:Math.exp(fit.p[1]),b:leaky?Math.exp(fit.p[2]):0,rms:fit.rms,n:P.length,leaky});
+    Object.assign(m,{T:Math.exp(fit.p[0]),S:Math.exp(fit.p[1]),b:leaky?Math.exp(fit.p[2]):0,rms:fit.rms,n:P.length,leaky,key:K.reccurve.key(ds),bnd:fit.bnd,capped:fit.capped});
     if(!silent) say(tr('msg.fitted'),true);
   },
   draw(W,H){
     const ds=DS(), Q=Qd(ds), P=recPts(ds);
     if(!(Q>0)||!(num(ds.tp)>0)||P.length<2) return empty(W,H,tr('msg.nodata'));
     if(!(num(ds.r)>0)) return empty(W,H,tr('k.needr'));
-    const m=mst(ds,'reccurve'); if(!(m.T>0)||m.leaky!==st.opt.leaky) K.reccurve.doFit(true);
-    const F=recAxes(W,H,ds,P);
+    const m=K.reccurve.ensure(ds), F=recAxes(W,H,ds,P);
     let g=F.g+F.clip;
     if(m.T>0){ const pts=[]; for(let i=0;i<=200;i++){ const x=10**(F.x0+(F.x1-F.x0)*i/200); if(x<=1.0001) continue; const tpr=(num(ds.tp)/tf(ds))/(x-1); const s=recModel(ds,m.T,m.S,m.b,tpr); if(isFinite(s)) pts.push([F.X(x),F.Y(s)]); } g+=`<path class="cv" d="${pathOf(pts)}"/>`; }
     for(const p of P) g+=p.on?`<circle class="pt" cx="${F.X(p.x)}" cy="${F.Y(p.s)}" r="3.8"/>`:`<circle class="px" cx="${F.X(p.x)}" cy="${F.Y(p.s)}" r="3.8"/>`;
@@ -873,12 +877,20 @@ K.reccurve={
     return {svg:g,geo:{F,handles:[],drag:null,picks:P.map(p=>({px:F.X(p.x),py:F.Y(p.s),toggle:()=>{ toggle(ds,p.i); ds.m.reccurve={}; }}))}};
   },
   res(){
-    const ds=DS(), m=ds.m&&ds.m.reccurve; if(!m||!(m.T>0)||!(num(ds.r)>0)) return null;
-    const cells=[[tr('r.T'),`${sig(m.T,3)} <small>m²/d</small>`],[tr('r.S'),sci(m.S,3)]], lines=[[tr('r.T'),sig(m.T,3)+' m²/d'],[tr('r.S'),sci(m.S,3)]];
+    const ds=DS(), r=num(ds.r), m=K.reccurve.ensure(ds); if(!(m.T>0)||!(r>0)) return null;
+    // Un parámetro en su cota no queda determinado; r/L en la cota inferior (10⁻⁴) es que no se detecta goteo, y en la superior (5) que los
+    // datos no siguen el modelo: L y c no se calculan. Con r < 1 m (pozo de bombeo) u′ es tan pequeño que s′ casi no depende de S, y con goteo
+    // solo de c·S: la recuperación da T, pero no S, L ni c
+    const bd=m.bnd||[], pw=r<1, lk=m.leaky&&m.b>0, T=bd[0]?NaN:m.T, S=bd[1]||pw?NaN:m.S, L=lk&&!bd[2]&&!pw?r/m.b:NaN, c=L*L/T;
+    const vc=(x,u)=>isFinite(x)?`${sig(x,3)} <small>${u}</small>`:'—', vl=(x,u)=>isFinite(x)?sig(x,3)+' '+u:'—';
+    const cells=[[tr('r.T'),vc(T,'m²/d')],[tr('r.S'),sci(S,3)]], lines=[[tr('r.T'),vl(T,'m²/d')],[tr('r.S'),sci(S,3)]];
     let h=`<h2>${esc(tr('k.t.reccurve'))}</h2>`;
-    if(m.leaky&&m.b>0){ const L=num(ds.r)/m.b, c=L*L/m.T; cells.push([tr('r.L'),`${sig(L,3)} <small>m</small>`],[tr('r.c'),`${sig(c,3)} <small>d</small>`]); lines.push(['r/L',sig(m.b,3)],[tr('r.L'),sig(L,3)+' m'],[tr('r.c'),sig(c,3)+' d']); h+=`<p class="eq">r/L = ${sig(m.b,3)} · L = <b>${sig(L,3)} m</b> · c = <b>${sig(c,3)} d</b></p>`; }
+    if(lk){ cells.push([tr('r.L'),vc(L,'m')],[tr('r.c'),vc(c,'d')]); lines.push(['r/L',sig(m.b,3)],[tr('r.L'),vl(L,'m')],[tr('r.c'),vl(c,'d')]); if(isFinite(c)) h+=`<p class="eq">r/L = ${sig(m.b,3)} · L = <b>${sig(L,3)} m</b> · c = <b>${sig(c,3)} d</b></p>`; }
     cells.push([tr('r.rms'),`${sig(m.rms*1000,2)} <small>mm</small>`],[tr('r.n'),String(m.n)]); lines.push([tr('r.rms'),sig(m.rms*1000,2)+' mm'],[tr('r.n'),String(m.n)]);
-    return {cells,lines,calc:h,calcT:[`T = ${sig(m.T,3)} m²/d; S = ${sci(m.S,3)}`+(m.leaky?`; r/L = ${sig(m.b,3)}`:'')]};
+    const calcT=[`T = ${vl(T,'m²/d')}; S = ${sci(S,3)}`+(m.leaky?`; r/L = ${sig(m.b,3)}`:'')];
+    for(const w of [bd[0]?tr('k.rcbnd','T',sig(m.T,3)+' m²/d'):'',bd[1]?tr('k.rcbnd','S',sci(m.S,3))+(m.S<0.5?' '+tr('k.rcS0'):''):'',pw?tr('k.rcrw'):lk&&bd[2]?tr(m.b<1?'k.rcLlo':'k.rcLhi'):'',m.capped?tr('k.rccap'):''])
+      if(w){ h+=`<p class="bad">${esc(w)}</p>`; calcT.push(w); }
+    return {cells,lines,calc:h,calcT};
   },
   opts:()=>optChk('leaky','o.leaky',true)
 };
