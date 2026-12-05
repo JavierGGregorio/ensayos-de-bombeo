@@ -15,7 +15,18 @@ test('sci: la mantisa redondeada nunca llega a 10 (9,9999·10⁻⁵ se muestra 1
     // sin cambios
     [1.866e-4,3,'1,87·10⁻⁴'],[-1.709e-8,3,'-1,71·10⁻⁸'],[3.0367e-3,3,'3,04·10⁻³'],[1.5e-7,3,'1,50·10⁻⁷'],[9.94e-5,2,'9,9·10⁻⁵'],[1e-5,3,'1,00·10⁻⁵'],[0.0123,3,'0,0123']])
     assert.equal(A.sci(x,n),v,`sci(${x}, ${n})`);
-  s.lang='en'; assert.equal(A.sci(9.9999e-5),'1.00·10⁻⁴'); s.lang='es';
+  // empates decimales: fmt redondea el decimal más corto (9,995 → 10,00) aunque el binario quede debajo (toFixed da 9,99); antes: 10,00·10⁻⁷,
+  // 10,0·10⁻⁶, 10,000·10⁻⁵, 10,00·10⁴, 10,00, 0,1000, 1,000 y -10,00·10⁻⁷
+  for(const [x,n,v] of [[9.995e-7,3,'1,00·10⁻⁶'],[9.95e-6,2,'1,0·10⁻⁵'],[9.9995e-5,4,'1,000·10⁻⁴'],[99950,3,'1,00·10⁵'],[9.995,3,'10,0'],[0.09995,3,'0,100'],
+    [0.9995,3,'1,00'],[-9.995e-7,3,'-1,00·10⁻⁶'],[999.5,3,'1000']])
+    assert.equal(A.sci(x,n),v,`sci(${x}, ${n})`);
+  for(const lang of ['es','en','pt']){ s.lang=lang;
+    for(let e=-12;e<=8;e++) for(const n of [2,3,4]) for(const sg of [1,-1]){
+      const x=sg*+('9.'+'9'.repeat(n-1)+'5e'+e), t=A.sci(x,n), m=t.match(/^-?(\d+)(?:[,.](\d+))?(?:·10([⁻⁰¹²³⁴⁵⁶⁷⁸⁹]+))?$/), dig=t.replace(/·10.*/,'').replace(/\D/g,'').replace(/^0+/,'');
+      assert.ok(m&&(m[3]?m[1]==='1'&&dig.length===n:dig.length===Math.max(n,m[1].replace(/^0+/,'').length)),`${lang}: sci(${x}, ${n}) = ${t}`);
+    }
+  }
+  s.lang='en'; assert.equal(A.sci(9.9999e-5),'1.00·10⁻⁴'); assert.equal(A.sci(9.995e-7),'1.00·10⁻⁶'); s.lang='es';
   // barrido cerca de las potencias de 10: mantisa en [1, 10), n cifras y valor mostrado a media unidad de la última cifra
   let r=7; const R=()=>{ r=(r*16807)%2147483647; return r/2147483647; };
   for(let i=0;i<20000;i++){
@@ -27,9 +38,10 @@ test('sci: la mantisa redondeada nunca llega a 10 (9,9999·10⁻⁵ se muestra 1
   }
 });
 
-test('sci en un resultado: el simulador muestra S = 9,9999·10⁻⁵ como 1,00·10⁻⁴',()=>{
+test('sci en un resultado: el simulador muestra S = 9,9999·10⁻⁵ como 1,00·10⁻⁴ y S = 9,995·10⁻⁷ como 1,00·10⁻⁶',()=>{
   const s=A.st(); s.lang='es'; const k=A.method('sim'), ds=A.example(0); ds.S='9,9999e-5';
-  const r=k.res(); assert.ok(r.calc.includes('S = 1,00·10⁻⁴')&&r.calcT[0].includes('S = 1,00·10⁻⁴'),r.calcT[0]);
+  let r=k.res(); assert.ok(r.calc.includes('S = 1,00·10⁻⁴')&&r.calcT[0].includes('S = 1,00·10⁻⁴'),r.calcT[0]);
+  ds.S='9,995e-7'; r=k.res(); assert.ok(r.calc.includes('S = 1,00·10⁻⁶')&&r.calcT[0].includes('S = 1,00·10⁻⁶'),r.calcT[0]); // antes: 10,00·10⁻⁷
 });
 
 /* ---------- Pozo imagen ---------- */
