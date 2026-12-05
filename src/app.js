@@ -1412,8 +1412,10 @@ function onField(e){
     const k=el.dataset.k;
     if(k==='act'){ ds.act=+el.value; rebuild=true; }
     else{
-      ds[k]=el.value;
-      if(k==='Tu'){ if(ds.obs) ds.obs.forEach(o=>{ for(const mk in o.m){ o.m[mk].rg=null; o.m[mk].ts=null; } }); if(ds.m) for(const mk in ds.m){ ds.m[mk].rg=null; } }
+      const f0=tf(ds); ds[k]=el.value;
+      // unidad de tiempo: los mismos números son otros días. Las curvas tipo (B en días) se reescalan para seguir sobre los datos, igual que
+      // un nuevo ajuste, y conservan el tramo (en los números del usuario) y el ajuste manual; los demás vuelven a su tramo inicial
+      if(k==='Tu'){ const q=f0/tf(ds); if(ds.obs) ds.obs.forEach(o=>{ for(const mk in o.m){ const m=o.m[mk]; if(m.B>0) m.B*=q; else m.rg=null; m.ts=null; } }); if(ds.m) for(const mk in ds.m){ ds.m[mk].rg=null; } }
       if(k==='txt'){ ds.off=[]; ds.m={}; delete ZM[st.method]; }
       if(k==='tp'||k==='r'&&DSTYPE[M().ds]==='rec'){ ds.m={}; }
       if(k==='Qs'||k==='dur'){ ds.off=[]; }
