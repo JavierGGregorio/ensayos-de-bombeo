@@ -101,3 +101,55 @@ test('formato de números: un formateador por idioma y decimales, y sig/sci form
   s.lang='es'; const [,t]=ms(()=>{ let n=0; for(const x of xs) n+=A.fmt(x,3).length+A.sig(x,3).length+A.sci(x,3).length; return n; });
   assert.ok(t<1500,`30 000 llamadas: ${t.toFixed(0)} ms`);
 });
+
+// pozo único con datos (t en min, s en m) en el método mk; m: estado inicial del ajuste del método (p. ej. el tramo)
+function well(mk,txt,{Q='1000',Qu='1',r='30',m}={}){
+  const k=A.method(mk), ds=A.example(0); Object.assign(ds,{Q,Qu,Tu:'1440',D:'',Dp:'',act:0}); ds.obs=[{name:'P',r,txt,off:[],m:m?{[mk]:m}:{}}];
+  k.draw(800,500); return {k,ds,ob:ds.obs[0]};
+}
+const bads=r=>[...r.calc.matchAll(/<p class="bad">([^<]*)/g)].map(x=>x[1]), autoNote=r=>r.calcT.find(l=>/^(Ajuste automático|Automatic fit)/.test(l));
+
+test('errores estándar: sin ± cuando la matriz de covarianza es singular (también tras recargar), con aviso; residuos en s′ en los métodos corregidos',()=>{
+  const s=A.st(); s.lang='es'; Object.assign(s.opt,{res:'s',fix:false,view:'abaco'});
+  // Walton sobre el tramo estacionario (30 a 3200 min) de un ensayo de Hantush (T = 500 m²/d, S = 10⁻⁴, r = 30 m, L = 60 m, Q = 1000 m³/d,
+  // al mm): la columna de B del jacobiano es 0 y lm da se = NaN, que al guardar queda null; tras recargar se leía '± 0' en T y en S
+  const rows=Array.from({length:40},(_,i)=>{ const t=0.1*10**(i/39*4.5); return t.toPrecision(5)+'\t'+C.sHantush(1000,500,1e-4,60,30,t/1440).toFixed(3); });
+  const w=well('walton',rows.join('\n'),{m:{rg:[30,3200]}}); assert.ok(w.ob.m.walton.auto&&!w.ob.m.walton.cov);
+  const SE0='Los puntos seleccionados no determinan todos los parámetros';
+  for(const when of ['al ajustar','tras recargar']){
+    if(when==='tras recargar') w.ob.m.walton=JSON.parse(JSON.stringify(w.ob.m.walton));
+    const r=w.k.res(); assert.ok(!r.lines.slice(0,2).some(l=>l[1].includes('±')),`${when}: ${r.lines[0][1]} ; ${r.lines[1][1]}`);
+    assert.equal(autoNote(r),'Ajuste automático (residuos en descenso s).',when); assert.ok(bads(r).some(b=>b.startsWith(SE0)),when);
+  }
+  // datos degenerados: cuatro lecturas a t = 5 min en Theis (antes '±— m²/d en T y ±— en S'), Walton con solo dos tiempos (antes
+  // '420 ± 0 m²/d' y '0,0276 ± 0', varianzas negativas recortadas a 0) y un mismo descenso en todas las lecturas (B en su cota: S
+  // de 10⁻²¹ con un error de 10⁻²³)
+  for(const [mk,txt,uS] of [['theis','5\t0,5\n5\t0,6\n5\t0,7\n5\t0,8',false],['walton','1\t0,2\n1\t0,25\n10\t0,5\n10\t0,55',false],['theis','1\t0,5\n2\t0,5\n5\t0,5\n10\t0,5\n20\t0,5',true]]){
+    const r=well(mk,txt).k.res(), n=autoNote(r); assert.ok(!/±(—|0 )/.test(n)&&!r.lines.slice(0,2).some(l=>/± (0|—)( |$)/.test(l[1])),`${mk}: ${n} | ${r.lines[0][1]} ; ${r.lines[1][1]}`);
+    if(uS){ assert.equal(r.lines[1][1],'—'); assert.ok(bads(r).some(b=>b.startsWith('S queda en su cota'))); assert.ok(n.endsWith('S no queda determinado.')); }
+    else assert.ok(bads(r).some(b=>b.startsWith(SE0))&&n==='Ajuste automático (residuos en descenso s).',`${mk}: ${n}`);
+  }
+  // Theis corregido (ejemplo, D > 0): se ajustan los descensos corregidos s′, también en la nota (antes 'residuos en descenso s')
+  for(const [lang,res,txt] of [['es','s','residuos en descenso s′'],['en','s','residuals in drawdown s′'],['pt','s','resíduos no rebaixamento s′'],['es','log','residuos en log s′']]){
+    Object.assign(s,{lang}); s.opt.res=res; const k=A.method('theisL'), ds=A.example(0); ds.obs.forEach(o=>o.m={}); k.draw(800,500);
+    assert.ok(autoNote(k.res()).includes(`(${txt})`),autoNote(k.res()));
+  }
+  s.lang='es'; s.opt.res='s'; const k=A.method('theis'); A.example(0).obs.forEach(o=>o.m={}); k.draw(800,500); assert.ok(autoNote(k.res()).startsWith('Ajuste automático (residuos en descenso s):'));
+});
+
+test('Boulton sobre datos sin drenaje diferido con ruido: S no se da cuando no queda determinado (r/B en la cota superior o error de más de un factor 10)',()=>{
+  // series de Theis (T = 480 m²/d, S = 1,13·10⁻⁴, Q = 9,12 L/s, r = 30 m) con ±3 mm de ruido uniforme, de la verificación e2e (6 y 12):
+  // Boulton daba S = 5,63·10⁻⁵ ± 3,8·10⁻⁷ (r/B en 3: solo se fija S + Sy) y 1,16·10⁻⁸ (error de ln S de 7,8·10⁴); Theis da 1,13·10⁻⁴
+  const s=A.st(); s.lang='es'; Object.assign(s.opt,{res:'s',fix:false,view:'abaco'});
+  const t=[0.5,1,1.5,2,3,4,5,7,10,15,20,30,45,60,90,120,180,240,360,480,720];
+  const d6=[0.189,0.273,0.322,0.355,0.410,0.445,0.472,0.517,0.560,0.618,0.654,0.706,0.758,0.797,0.847,0.884,0.942,0.978,1.030,1.070,1.120];
+  const d12=[0.191,0.272,0.321,0.357,0.409,0.443,0.473,0.514,0.561,0.618,0.652,0.703,0.761,0.795,0.848,0.885,0.942,0.977,1.028,1.070,1.122];
+  for(const [d,why] of [[d6,'r/B'],[d12,'se']]){
+    const txt=t.map((x,i)=>x+'\t'+d[i]).join('\n'), th=well('theis',txt,{Q:'9.12',Qu:'86.4'}).k.res(); rel(+th.lines[1][1].split(' ')[0].replace(',','.').replace('·10⁻⁴','e-4'),1.13e-4,0.01,'Theis S');
+    const b=well('boulton',txt,{Q:'9.12',Qu:'86.4'}), r=b.k.res(), m=b.ob.m.boulton, T=9.12*86.4/(4*Math.PI*m.A), S=4*T*m.B/900;
+    assert.equal(r.cells[1][1],'—',why); assert.equal(r.lines[1][1],'—',why); assert.ok(autoNote(r).endsWith('en T; S no queda determinado.'),autoNote(r));
+    if(why==='r/B'){ assert.ok(m.sh[0]>2.99); rel(S*(1+m.sh[1]),1.13e-4,0.01,'S + Sy');
+      assert.ok(bads(r).includes(`Con r/B en el límite superior del ábaco los datos solo fijan S + Sy = ${A.sci(S*(1+m.sh[1]),3)}: S (${A.sci(S,3)}) no queda determinado; compare con Theis.`),bads(r).join(' | ')); }
+    else { assert.ok(m.seS>Math.LN10); assert.ok(bads(r).includes(`S queda muy incierto (${A.sci(S,3)}, con un error estándar de más de un factor 10): estos datos no lo determinan.`)); }
+  }
+});

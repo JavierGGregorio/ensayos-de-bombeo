@@ -511,13 +511,21 @@ K.type={
     // y ln B con la covarianza (gradientes respecto de ln A, ln B y ln forma); el linealizado describe bien el centro, pero las colas de
     // r/L son más largas, y con errores de más de 1 (un factor e) no vale: entonces se avisa que los datos definen mal la forma.
     // Solo para un ajuste automático de la selección actual (typeKey); mientras se arrastra una barra queda pendiente y no lleva nota.
-    const cur=m.key===typeKey(ds,o,m), au=!!(m.auto&&m.se&&cur), eT=au?T*m.se[0]:NaN, eS=au?S*(m.seS??Math.hypot(m.se[0],m.se[1])):NaN, pm=(e,v)=>au&&isFinite(e)?` ± ${v}`:'';
+    // Un error estándar que no es finito y positivo no se da (sing): con la matriz de covarianza singular (todas las lecturas en el tramo
+    // estacionario de Walton, o en uno o dos tiempos) lm da NaN, que al guardar queda null, o 0 si recorta una varianza negativa; se avisa
+    // que los datos no determinan todos los parámetros. S no queda determinado (uS: '—' y el aviso wS) en Boulton con r/B en la cota
+    // superior (los datos solo fijan S + Sy), con B en su cota (datos degenerados, p. ej. un mismo descenso en todas las lecturas) o si su
+    // error estándar pasa de un factor 10 (ln 10, como en la curva de recuperación).
+    const cur=m.key===typeKey(ds,o,m), au=!!(m.auto&&m.se&&cur), ok=e=>e>0&&e<Infinity, seT=au?m.se[0]:NaN, seS=au?m.seS??Math.hypot(m.se[0],m.se[1]):NaN, sing=au&&!(ok(seT)&&ok(seS));
     const fS=e=>sci(S,3).includes('·10')?sci(e,2):sig(e,2); // el error de S con el formato de S (0,118 ± 0,0042; 1,13·10⁻⁴ ± 1,1·10⁻⁵)
     const shp=Core.TYPE[type].shape, bd=shp.map((s,i)=>au&&m.bnd&&m.bnd.length>2+i?atB(type,m.sh,i,1e-3):0), cmp=k=>k>0?'≤ ':k<0?'≥ ':'';
+    const wS=type==='boulton'&&bd[0]>0?tr('k.bS',sci(S,3),sci(S*(1+m.sh[1]),3)):au&&m.bnd&&m.bnd[1]?tr('k.rcbnd','S',sci(S,3)):au&&ok(seS)&&seS>LN10?tr('k.rcse','S',sci(S,3)):'';
+    const uS=!!wS, eT=ok(seT)?T*seT:NaN, eS=!uS&&ok(seS)?S*seS:NaN, pm=(e,v)=>ok(e)?` ± ${v}`:'';
     const V=au&&!bd.some(Boolean)&&m.cov&&m.cov.length===2+shp.length?m.cov:null, sq=g=>Math.sqrt(Math.max(0,g.reduce((a,x,i)=>a+x*g.reduce((b,y,j)=>b+y*V[i][j],0),0)));
     const span=(v,e)=>{ const n=Math.max(2,Math.min(4,2-Math.floor(Math.log10(e)))); return [sci(v*Math.exp(-e),n),sci(v*Math.exp(e),n)]; }, warn=[], notes=[];
-    const cells=[[tr('r.T'),`${sig(T,3)} <small>m²/d</small>`],[tr('r.S'),sci(S,3)]];
-    const lines=[[tr('r.T'),sig(T,3)+pm(eT,sig(eT,2))+' m²/d'],[tr('r.S'),sci(S,3)+pm(eS,fS(eS))]];
+    const cells=[[tr('r.T'),`${sig(T,3)} <small>m²/d</small>`],[tr('r.S'),uS?'—':sci(S,3)]];
+    const lines=[[tr('r.T'),sig(T,3)+pm(eT,sig(eT,2))+' m²/d'],[tr('r.S'),uS?'—':sci(S,3)+pm(eS,fS(eS))]];
+    if(sing) warn.push(tr('k.se0')); if(wS) warn.push(wS);
     let extra='';
     if(type==='walton'){ const L=r/m.sh[0], c=L*L/T, b=bd[0]; cells.push([tr('r.L'),`${cmp(b)}${sig(L,3)} <small>m</small>`],[tr('r.c'),`${cmp(b)}${sig(c,3)} <small>d</small>`]); lines.push(['r/L',sig(m.sh[0],3)],[tr('r.L'),cmp(b)+sig(L,3)+' m'],[tr('r.c'),cmp(b)+sig(c,3)+' d']); extra+=`<p>${esc(tr('k.walton',sig(m.sh[0],3),sig(L,3),sig(c,3)))}</p>`; if(Dp>0){ cells.push([tr('r.Kp'),`${cmp(-b)}${sci(Dp/c,3)} <small>m/d</small>`]); lines.push([tr('r.Kp'),cmp(-b)+sci(Dp/c,3)+' m/d']); extra+=`<p>${esc(tr('k.kp',sig(Dp,3),sci(Dp/c,3)))}</p>`; }
       if(b) warn.push(b<0?tr('k.wL0',cl(shp[0].min),sig(L,3),sci(c,3)):tr('k.wL1',cl(shp[0].max))); else if(V){ const eL=sq([0,0,-1]), ec=sq([1,0,-2]); if(eL<=1&&ec<=1) notes.push(tr('k.seW',...span(L,eL),...span(c,ec))); else warn.push(tr('k.seW0')); } }
@@ -536,7 +544,9 @@ K.type={
     h+=`<p>${esc(tr('k.mp',sig(m.A,4),sig(Bt,4),tuL(ds),sc))}</p>`;
     h+=`<p class="eq">T = Q·W / (4π·${sc}) = ${fmt(Q,1)} m³/d · 1 / (4π · ${sig(m.A,4)} m) = <b>${sig(T,3)} m²/d</b></p>`;
     h+=`<p class="eq">S = 4·T·t·u / r² = 4 · ${sig(T,3)} · ${sci(m.B,4)} d · 1 / (${sig(r,3)} m)² = <b>${sci(S,3)}</b></p>`+extra;
-    if(cur||!m.auto) notes.unshift(au?tr('k.auto',st.opt.res==='s'?tr('o.res.s'):tr('o.res.log'),sig(eT,2),fS(eS)):tr('k.manual'));
+    // modo de residuos del ajuste, con s′ en los métodos corregidos (se ajustan los descensos corregidos)
+    const rs=tr(st.opt.res==='s'?'o.res.s':'o.res.log').replace(/ s$/,' '+sc);
+    if(cur||!m.auto) notes.unshift(!au?tr('k.manual'):sing?tr('k.auto0',rs):uS?tr('k.autoT',rs,sig(eT,2)):tr('k.auto',rs,sig(eT,2),fS(eS)));
     h+=warn.map(t=>`<p class="bad">${esc(t)}</p>`).join('')+notes.map(t=>`<p class="note">${esc(t)}</p>`).join('');
     const calcT=[`T = Q·W/(4·pi·${sc}) = ${fmt(Q,1)}/(4·pi·${sig(m.A,4)}) = ${sig(T,3)} m²/d`,`S = 4·T·t·u/r² = 4·${sig(T,3)}·${sci(m.B,4)} d/${sig(r,3)}² = ${sci(S,3)}`,...[sD,...warn,...notes].filter(Boolean)];
     return {cells,lines,calc:h,calcT,point:o};
