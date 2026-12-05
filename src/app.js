@@ -344,6 +344,16 @@ const typeKey=(ds,o,m)=>{ const D=num(ds.D); return [(o.off||[]).slice().sort((a
 // Parámetro i de la forma en una cota del ábaco o a menos de tol de ella en ln (lm marca solo la cota exacta y a veces para un poco
 // antes, p. ej. r/B = 2,9973): −1 en la mínima, 1 en la máxima, 0 en el interior
 const atB=(type,sh,i,tol)=>{ const s=Core.TYPE[type].shape[i], l=Math.log(sh[i]); return l-Math.log(s.min)<=tol?-1:Math.log(s.max)-l<=tol?1:0; };
+// Estado de un ajuste de curva tipo para res y los subtítulos de los gráficos. au: ajuste automático de la selección actual; bd: forma
+// en una cota del ábaco (atB); seS: error estándar de ln S; wS: aviso de S no determinado ('' si S vale; entonces se muestra '—'):
+// Boulton con r/B en la cota superior (los datos solo fijan S + Sy), B en su cota, o error estándar de ln S de más de ln 10.
+function typeDet(ds,o,m,type,S){
+  const au=!!(m.auto&&m.se&&m.key===typeKey(ds,o,m)), bd=Core.TYPE[type].shape.map((s,i)=>au&&m.bnd&&m.bnd.length>2+i?atB(type,m.sh,i,1e-3):0);
+  const seS=au?m.seS??Math.hypot(m.se[0],m.se[1]):NaN;
+  const wS=type==='boulton'&&bd[0]>0?tr('k.bS',sci(S,3),sci(S*(1+m.sh[1]),3)):au&&m.bnd&&m.bnd[1]?tr('k.rcbnd','S',sci(S,3)):seS>LN10&&seS<Infinity?tr('k.rcse','S',sci(S,3)):'';
+  return {au,bd,seS,wS};
+}
+const cmpB=k=>k>0?'≤ ':k<0?'≥ ':''; // prefijo de un valor que solo queda acotado (forma en una cota)
 function fitTypeNow(ds,o,m,silent){
   const type=M().type, nsh=Core.TYPE[type].shape.length, fix=st.opt.fix, mode=st.opt.res, f=Core.TYPE[type].f;
   const P=tpts(ds,o,M().corr).filter(p=>p.on&&p.s>0&&inR(p.t,m.rg));
@@ -429,8 +439,8 @@ K.type={
     for(const d of dv) g+=`<circle class="dv" cx="${F.X(d.t/sx)}" cy="${F.Y(d.d/A)}" r="3.2"/>`;
     for(const p of P){ const use=p.on&&inR(p.t,m.rg); g+=use?`<circle class="pt" cx="${F.X(p.t/sx)}" cy="${F.Y(p.s/A)}" r="3.8"/>`:`<circle class="px" cx="${F.X(p.t/sx)}" cy="${F.Y(p.s/A)}" r="3.8"/>`; }
     g+='</g>'+famLabels(F,labs)+handles(F,rgx)+ax.ex;
-    const T=Q/(4*PI*A), S=4*T*B/(r*r);
-    g+=`<text x="${F.L+10}" y="${F.T+20}" class="ttl">${esc(F.sm?tr('ab.'+type).split(' · ')[0]:tr('ab.'+type))}</text><text x="${F.L+10}" y="${F.T+38}">${esc(o.name)} · r = ${cl(r)} m · T = ${sig(T,3)} m²/d · S = ${sci(S,3)}</text>`+legend(F.L+10,F.T+58,st.opt.deriv);
+    const T=Q/(4*PI*A), S=4*T*B/(r*r), uS=!!typeDet(ds,o,m,type,S).wS;
+    g+=`<text x="${F.L+10}" y="${F.T+20}" class="ttl">${esc(F.sm?tr('ab.'+type).split(' · ')[0]:tr('ab.'+type))}</text><text x="${F.L+10}" y="${F.T+38}">${esc(o.name)} · r = ${cl(r)} m · T = ${sig(T,3)} m²/d · S = ${uS?'—':sci(S,3)}</text>`+legend(F.L+10,F.T+58,st.opt.deriv);
     return {svg:g,geo:{F,handles:m.rg.map((t,i)=>({px:F.X(t/sx),set:v=>{ const tv=v*sx; m.rg[i]=i===0?Math.min(tv,m.rg[1]*0.98):Math.max(tv,m.rg[0]*1.02); }})),
       drag:{start:()=>{ freezeR=R; return {A:m.A,B:m.B}; },move:(dx,dy,s0)=>{ m.B=s0.B*10**(-dx/F.pw*(R.x[1]-R.x[0])); m.A=s0.A*10**(dy/F.ph*(R.y[1]-R.y[0])); m.auto=false; },end:()=>{ freezeR=null; }},
       picks:P.map(p=>({px:F.X(p.t/sx),py:F.Y(p.s/A),toggle:()=>toggle(o,p.i)}))}};
@@ -469,8 +479,8 @@ K.type={
     }
     g+='</g>'+famLabels(F,labs)+ex;
     g+=`<text class="fam" x="${F.X(10**-0.35)-6}" y="${F.Y(Core.W(10**0.35))}" text-anchor="end">Theis (A)</text><text class="fam" x="${F.X(10**(OFF+0.15))+8}" y="${F.Y(Core.W(10**-0.15))}">Theis (B)</text>`;
-    const T=Q/(4*PI*A), S=4*T*BA/(r*r);
-    g+=`<text x="${F.L+10}" y="${F.T+20}" class="ttl">${esc(F.sm?tr('ab.boulton').split(' · ')[0]:tr('ab.boulton'))}</text><text x="${F.L+10}" y="${F.T+38}">${esc(o.name)} · r = ${cl(r)} m · T = ${sig(T,3)} m²/d · S = ${sci(S,3)} · Sy = ${sig(S*m.sh[1],3)}</text>`;
+    const T=Q/(4*PI*A), S=4*T*BA/(r*r), td=typeDet(ds,o,m,'boulton',S); // S y Sy como en los resultados: '—' si S no queda determinado, ≤/≥ con Sy/S en una cota
+    g+=`<text x="${F.L+10}" y="${F.T+20}" class="ttl">${esc(F.sm?tr('ab.boulton').split(' · ')[0]:tr('ab.boulton'))}</text><text x="${F.L+10}" y="${F.T+38}">${esc(o.name)} · r = ${cl(r)} m · T = ${sig(T,3)} m²/d · S = ${td.wS?'—':sci(S,3)} · Sy = ${cmpB(-td.bd[1])}${sig(S*m.sh[1],3)}</text>`;
     g+=`<circle class="pt" cx="${F.L+14}" cy="${F.T+52}" r="3.6"/><text x="${F.L+22}" y="${F.T+56}">uA = r²S/(4Tt)</text><circle class="pB" cx="${F.L+14}" cy="${F.T+70}" r="3.4"/><text x="${F.L+22}" y="${F.T+74}">uB = r²Sy/(4Tt)</text>`;
     if(!F.sm) g+=`<line class="cv" x1="${F.L+8}" y1="${F.T+88}" x2="${F.L+21}" y2="${F.T+88}"/><text x="${F.L+27}" y="${F.T+92}">r/B = ${sig(m.sh[0],2)} · Sy/S = ${sig(m.sh[1],2)}</text>`; // en pantallas angostas tapaba las curvas
     return {svg:g,geo:{F,handles:[],drag:null,picks}};
@@ -523,10 +533,9 @@ K.type={
     // que los datos no determinan todos los parámetros. S no queda determinado (uS: '—' y el aviso wS) en Boulton con r/B en la cota
     // superior (los datos solo fijan S + Sy), con B en su cota (datos degenerados, p. ej. un mismo descenso en todas las lecturas) o si su
     // error estándar pasa de un factor 10 (ln 10, como en la curva de recuperación).
-    const cur=m.key===typeKey(ds,o,m), au=!!(m.auto&&m.se&&cur), ok=e=>e>0&&e<Infinity, seT=au?m.se[0]:NaN, seS=au?m.seS??Math.hypot(m.se[0],m.se[1]):NaN, sing=au&&!(ok(seT)&&ok(seS));
+    const cur=m.key===typeKey(ds,o,m), {au,bd,seS,wS}=typeDet(ds,o,m,type,S), ok=e=>e>0&&e<Infinity, seT=au?m.se[0]:NaN, sing=au&&!(ok(seT)&&ok(seS));
     const fS=e=>sci(S,3).includes('·10')?sci(e,2):sig(e,2); // el error de S con el formato de S (0,118 ± 0,0042; 1,13·10⁻⁴ ± 1,1·10⁻⁵)
-    const shp=Core.TYPE[type].shape, bd=shp.map((s,i)=>au&&m.bnd&&m.bnd.length>2+i?atB(type,m.sh,i,1e-3):0), cmp=k=>k>0?'≤ ':k<0?'≥ ':'';
-    const wS=type==='boulton'&&bd[0]>0?tr('k.bS',sci(S,3),sci(S*(1+m.sh[1]),3)):au&&m.bnd&&m.bnd[1]?tr('k.rcbnd','S',sci(S,3)):au&&ok(seS)&&seS>LN10?tr('k.rcse','S',sci(S,3)):'';
+    const shp=Core.TYPE[type].shape, cmp=cmpB;
     const uS=!!wS, eT=ok(seT)?T*seT:NaN, eS=!uS&&ok(seS)?S*seS:NaN, pm=(e,v)=>ok(e)?` ± ${v}`:'';
     const V=au&&!bd.some(Boolean)&&m.cov&&m.cov.length===2+shp.length?m.cov:null, sq=g=>Math.sqrt(Math.max(0,g.reduce((a,x,i)=>a+x*g.reduce((b,y,j)=>b+y*V[i][j],0),0)));
     const span=(v,e)=>{ const n=Math.max(2,Math.min(4,2-Math.floor(Math.log10(e)))); return [sci(v*Math.exp(-e),n),sci(v*Math.exp(e),n)]; }, warn=[], notes=[];
@@ -550,12 +559,12 @@ K.type={
     if(sD) h+=`<p class="bad">${esc(sD)}</p>`;
     h+=`<p>${esc(tr('k.mp',sig(m.A,4),sig(Bt,4),tuL(ds),sc))}</p>`;
     h+=`<p class="eq">T = Q·W / (4π·${sc}) = ${fmt(Q,1)} m³/d · 1 / (4π · ${sig(m.A,4)} m) = <b>${sig(T,3)} m²/d</b></p>`;
-    h+=`<p class="eq">S = 4·T·t·u / r² = 4 · ${sig(T,3)} · ${sci(m.B,4)} d · 1 / (${sig(r,3)} m)² = <b>${sci(S,3)}</b></p>`+extra;
+    h+=`<p class="eq">S = 4·T·t·u / r² = 4 · ${sig(T,3)} · ${sci(m.B,4)} d · 1 / (${sig(r,3)} m)² = ${uS?sci(S,3)+' ('+esc(tr('k.nd'))+')':'<b>'+sci(S,3)+'</b>'}</p>`+extra;
     // modo de residuos del ajuste, con s′ en los métodos corregidos (se ajustan los descensos corregidos)
     const rs=tr(st.opt.res==='s'?'o.res.s':'o.res.log').replace(/ s$/,' '+sc);
     if(cur||!m.auto) notes.unshift(!au?tr('k.manual'):sing?tr('k.auto0',rs):uS?tr('k.autoT',rs,sig(eT,2)):tr('k.auto',rs,sig(eT,2),fS(eS)));
     h+=warn.map(t=>`<p class="bad">${esc(t)}</p>`).join('')+notes.map(t=>`<p class="note">${esc(t)}</p>`).join('');
-    const calcT=[`T = Q·W/(4·pi·${sc}) = ${fmt(Q,1)}/(4·pi·${sig(m.A,4)}) = ${sig(T,3)} m²/d`,`S = 4·T·t·u/r² = 4·${sig(T,3)}·${sci(m.B,4)} d/${sig(r,3)}² = ${sci(S,3)}`,...[sD,...warn,...notes].filter(Boolean)];
+    const calcT=[`T = Q·W/(4·pi·${sc}) = ${fmt(Q,1)}/(4·pi·${sig(m.A,4)}) = ${sig(T,3)} m²/d`,`S = 4·T·t·u/r² = 4·${sig(T,3)}·${sci(m.B,4)} d/${sig(r,3)}² = ${sci(S,3)}${uS?' ('+tr('k.nd')+')':''}`,...[sD,...warn,...notes].filter(Boolean)];
     return {cells,lines,calc:h,calcT,point:o};
   },
   controls(){

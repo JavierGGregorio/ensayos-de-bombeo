@@ -72,3 +72,33 @@ test('recta por el origen: con todos los y iguales y error, el R² centrado no s
   const z=A.Core.linfit([1,2,3],[0,0,0],true);
   assert.equal(z.r2c,1); assert.equal(z.rms,0);
 });
+
+test('S no determinado: el subtítulo del ábaco y el cálculo coinciden con los resultados',()=>{
+  const s=A.st(); s.lang='es'; s.opt.view='abaco'; s.opt.res='s'; s.opt.fix=false;
+  // Theis sin drenaje diferido (T 480 m²/d, S 1,13·10⁻⁴, r 30 m, ±3 mm) ajustado con Boulton: r/B queda en la cota superior y los
+  // datos solo fijan S + Sy, así que S se da como '—' (aviso k.bS)
+  const t=[0.5,1,1.5,2,3,4,5,7,10,15,20,30,45,60,90,120,180,240,360,480,720];
+  const d=[0.189,0.273,0.322,0.355,0.410,0.445,0.472,0.517,0.560,0.618,0.654,0.706,0.758,0.797,0.847,0.884,0.942,0.978,1.030,1.070,1.120];
+  let k=A.method('boulton'), ds=A.example(0), o=A.obsOf(ds);
+  Object.assign(ds,{Q:'9,12',Qu:'86.4',Tu:'1440'}); Object.assign(o,{r:'30',txt:t.map((x,i)=>x+'\t'+String(d[i]).replace('.',',')).join('\n'),m:{},off:[]});
+  let svg=k.draw(800,500).svg, r=k.res();
+  assert.equal(r.cells[1][1],'—');
+  assert.ok(r.calc.includes('S + Sy'),'aviso k.bS');
+  const lab=(svg.match(/<text[^>]*>([^<]*S = [^<]*)<\/text>/)||[])[1];
+  assert.ok(lab&&lab.includes('S = —')&&!/S = \d/.test(lab),'subtítulo: '+lab);
+  assert.ok(lab.includes('Sy = '+r.cells[2][1]),'Sy del subtítulo como en los resultados: '+lab+' / '+r.cells[2][1]);
+  assert.ok(!/S = 4·T·t·u \/ r² = [^<]*<b>/.test(r.calc)&&r.calc.includes('(no determinado)'));
+  assert.ok(r.calcT[1].endsWith('(no determinado)'),r.calcT[1]);
+  // Theis con el mismo descenso en todas las lecturas: B en su cota, S '—' también en el subtítulo
+  k=A.method('theis'); ds=A.example(0); o=A.obsOf(ds);
+  Object.assign(ds,{Q:'1000',Qu:'1',Tu:'1440'}); Object.assign(o,{r:'30',txt:'1\t0,5\n2\t0,5\n5\t0,5\n10\t0,5\n20\t0,5',m:{},off:[]});
+  svg=k.draw(800,500).svg; r=k.res();
+  assert.equal(r.cells[1][1],'—');
+  assert.ok(/S = —<\/text>/.test(svg),'subtítulo de Theis');
+  // con un ajuste que determina S, el subtítulo da el mismo S que los resultados
+  for(const mk of ['theis','walton','boulton']){
+    k=A.method(mk); A.example(0); svg=k.draw(800,500).svg; r=k.res();
+    assert.ok(svg.includes('S = '+r.cells[1][1]+(mk==='boulton'?' · Sy = '+r.cells[2][1]:'')),mk);
+    assert.ok(/<b>[^<]*<\/b><\/p>/.test(r.calc)&&!r.calc.includes('(no determinado)'),mk);
+  }
+});
