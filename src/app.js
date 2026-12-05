@@ -729,13 +729,19 @@ K.deglee={
     g+=`<path class="cv" d="${pathOf(pts)}"/><circle class="mp" cx="${F.X(1)}" cy="${F.Y(1)}" r="6"/><text class="ovt ttl" x="${F.X(1)+9}" y="${F.Y(1)-9}">A</text>`;
     const all=distPts(ds).filter(p=>p.s>0);
     for(const p of all) g+=p.on?`<circle class="pt" cx="${F.X(p.r/m.L)}" cy="${F.Y(p.s/m.A)}" r="4"/>`:`<circle class="px" cx="${F.X(p.r/m.L)}" cy="${F.Y(p.s/m.A)}" r="4"/>`;
-    const T=Q/(2*PI*m.A);
-    g+='</g>'+ax.ex+`<text x="${F.L+10}" y="${F.T+F.ph-30}" class="ttl">${esc(tr('ab.deglee'))}</text><text x="${F.L+10}" y="${F.T+F.ph-12}">T = ${sig(T,3)} m²/d · L = ${sig(m.L,3)} m · c = ${sig(m.L*m.L/T,3)} d</text>`;
+    const v=K.deglee.vals(ds,m), vl=(x,u)=>isFinite(x)?sig(x,3)+' '+u:'—';
+    g+='</g>'+ax.ex+`<text x="${F.L+10}" y="${F.T+F.ph-30}" class="ttl">${esc(tr('ab.deglee'))}</text><text x="${F.L+10}" y="${F.T+F.ph-12}">T = ${vl(v.T,'m²/d')} · L = ${vl(v.L,'m')} · c = ${vl(v.c,'d')}</text>`;
     return {svg:g,geo:{F,handles:[],drag:{start:()=>{ freezeR=R; return {A:m.A,L:m.L}; },move:(dx,dy,s0)=>{ m.L=s0.L*10**(-dx/F.pw*(R.x[1]-R.x[0])); m.A=s0.A*10**(dy/F.ph*(R.y[1]-R.y[0])); m.auto=false; },end:()=>{ freezeR=null; }},picks:all.map(p=>({px:F.X(p.r/m.L),py:F.Y(p.s/m.A),toggle:()=>toggle(ds,p.i)}))}};
   },
   // Puntos activos y criterio con que se hizo el ajuste automático. Si cambian (un punto tocado aquí o en Hantush-Jacob, que comparte
   // los datos, 'Incluir todos los puntos' u otro criterio de ajuste) se rehace; si no se puede (menos de 3 puntos), res() lo da como manual
   key:ds=>[...(ds.off||[])].sort((a,b)=>a-b).join()+'|'+st.opt.res,
+  // Valores que quedan determinados (res() y el rótulo del ábaco): el ajuste automático vigente (con los puntos y el criterio actuales)
+  // con A o L en una cota no determina T, L ni c; con L en la superior (10⁶·r máx.) K₀ es casi constante y T = Q/(2πA) depende de la cota
+  vals(ds,m){
+    const rx=Math.max(...distPts(ds).filter(p=>p.on&&p.s>0).map(p=>p.r)), au=m.auto&&m.key===K.deglee.key(ds), bd=au&&m.bnd||[], nd=!!(bd[0]||bd[1]);
+    const T=nd?NaN:Qd(ds)/(2*PI*m.A), L=nd?NaN:m.L; return {au,nd,hi:!!bd[1]&&m.L>rx,T,L,c:L*L/T};
+  },
   ensure(ds){
     const m=mst(ds,'deglee'); if(m.A>0&&m.L>0&&(!m.auto||m.key===K.deglee.key(ds))) return m;
     K.deglee.doFit(true); return m;
@@ -768,20 +774,16 @@ K.deglee={
   },
   res(){
     const ds=DS(), Q=Qd(ds), Dp=num(ds.Dp), m=K.deglee.ensure(ds); if(!(m.A>0)) return null;
-    const P=distPts(ds).filter(p=>p.on&&p.s>0), rx=Math.max(...P.map(p=>p.r));
-    // Ajuste automático vigente (con los puntos y el criterio actuales) y sus cotas: con L en la superior (10⁶·r máx.) L y c no
-    // quedan determinados; con A o L en la inferior el ajuste es degenerado y tampoco T
-    const au=m.auto&&m.key===K.deglee.key(ds), bd=au&&m.bnd||[], hi=bd[1]&&m.L>rx, dg=bd[0]||bd[1]&&!hi;
-    const T=dg?NaN:Q/(2*PI*m.A), L=dg||hi?NaN:m.L, c=L*L/T;
+    const P=distPts(ds).filter(p=>p.on&&p.s>0), {au,nd,hi,T,L,c}=K.deglee.vals(ds,m);
     const rms=P.length?Math.sqrt(P.reduce((a,p)=>a+(p.s-m.A*Core.K0(p.r/m.L))**2,0)/P.length):NaN;
     const vc=(x,u)=>isFinite(x)?`${sig(x,3)} <small>${u}</small>`:'—', vl=(x,u)=>isFinite(x)?sig(x,3)+' '+u:'—';
     const cells=[[tr('r.T'),vc(T,'m²/d')],[tr('r.L'),vc(L,'m')],[tr('r.c'),vc(c,'d')]];
     const lines=[[tr('r.T'),vl(T,'m²/d')],[tr('r.L'),vl(L,'m')],[tr('r.c'),vl(c,'d')]];
     let h=`<h2>${esc(tr('k.t.deglee'))} · ${esc(tr('reg.p'))}</h2><p>${esc(tr('k.dgmp',sig(m.A,4),sig(m.L,4)))}</p>`;
-    if(!dg) h+=`<p class="eq">T = Q·K₀ / (2π·s) = ${fmt(Q,1)} m³/d · 1 / (2π · ${sig(m.A,4)} m) = <b>${sig(T,3)} m²/d</b></p>`+(hi?'':`<p class="eq">L = r = <b>${sig(m.L,3)} m</b> · c = L²/T = <b>${sig(c,3)} d</b></p>`);
+    if(!nd) h+=`<p class="eq">T = Q·K₀ / (2π·s) = ${fmt(Q,1)} m³/d · 1 / (2π · ${sig(m.A,4)} m) = <b>${sig(T,3)} m²/d</b></p><p class="eq">L = r = <b>${sig(m.L,3)} m</b> · c = L²/T = <b>${sig(c,3)} d</b></p>`;
     if(Dp>0&&c>0){ cells.push([tr('r.Kp'),`${sci(Dp/c,3)} <small>m/d</small>`]); lines.push([tr('r.Kp'),sci(Dp/c,3)+' m/d']); h+=`<p>${esc(tr('k.kp',sig(Dp,3),sci(Dp/c,3)))}</p>`; }
     const calcT=[`T = Q·K0/(2·pi·s) = ${vl(T,'m²/d')}; L = ${vl(L,'m')}; c = L²/T = ${vl(c,'d')}`];
-    for(const w of [hi?tr('k.dgLhi',sig(m.L,3)):dg?tr('k.dgbnd'):'',au&&m.capped?tr('k.dgcap'):'']) if(w){ h+=`<p class="bad">${esc(w)}</p>`; calcT.push(w); }
+    for(const w of [hi?tr('k.dgLhi',sig(m.L,3)):nd?tr('k.dgbnd'):'',au&&m.capped?tr('k.dgcap'):'']) if(w){ h+=`<p class="bad">${esc(w)}</p>`; calcT.push(w); }
     h+=au?'':`<p class="note">${esc(tr('k.manual'))}</p>`;
     cells.push([tr('r.rms'),`${sig(rms*1000,2)} <small>mm</small>`],[tr('r.n'),String(P.length)]); lines.push([tr('r.rms'),sig(rms*1000,2)+' mm'],[tr('r.n'),String(P.length)]);
     return {cells,lines,calc:h,calcT};

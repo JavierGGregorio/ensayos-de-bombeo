@@ -48,14 +48,23 @@ test('De Glee: si no se puede rehacer (menos de 3 puntos) el ajuste anterior que
   click('inc'); r=A.K.deglee.res(); assert.doesNotMatch(r.calc,/Ajuste manual/); near(761/(2*Math.PI*ds.m.deglee.A),1935.3684,2e-4,'T');
 });
 
-test('De Glee: con L en su cota superior L y c no se dan como resultado, y un ajuste sin converger se avisa',()=>{
-  // descensos que crecen con r: L queda en 10⁶·r máx. = 2·10⁸ m (antes se mostraban L = 200000000 m y c = 5,1·10¹² d)
-  const ds=setup('deglee',0); ds.txt=tsv([[10,0.06],[30,0.15],[90,0.3],[200,0.5]]); ds.m={}; A.draw();
-  assert.deepEqual(ds.m.deglee.bnd,[false,true]); near(ds.m.deglee.L,2e8,1e-9,'L');
-  let r=A.K.deglee.res(); assert.equal(cell(r,'Factor de goteo L'),'—'); assert.equal(cell(r,'Resistencia c'),'—');
-  assert.match(r.calc,/<p class="bad">L queda en su cota superior/); assert.ok(r.calcT.some(l=>/^L queda en su cota superior/.test(l)));
+test('De Glee: con L en su cota superior T, L y c no se dan como resultado (tampoco en el rótulo del ábaco), y un ajuste sin converger se avisa',()=>{
+  // descensos que crecen con r, y descensos planos: L queda en 10⁶·r máx. = 2·10⁸ m, donde K₀(r/L) ≈ ln(1,123·L/r) casi no varía y
+  // T = Q/(2πA) depende de la cota (scipy, A óptimo con L fijo en 2·10⁷, 2·10⁸ y 2·10⁹ m: T = 6679, 7772 y 8869 m²/d; con los planos
+  // 5309, 6232 y 7158). Antes se mostraban T = 7772 m²/d (6232 con descensos planos), y en el ábaco también L = 200000000 m y c = 5,1·10¹² d
+  const lab=()=>(A.K.deglee.draw(800,500).svg.match(/T = [^<]*· L = [^<]*· c = [^<]*/)||[''])[0];
+  for(const [data,T] of [[[[10,0.06],[30,0.15],[90,0.3],[200,0.5]],7772.41],[[[10,0.3],[30,0.3],[90,0.3],[200,0.3]],6232.49]]){
+    const ds=setup('deglee',0); ds.txt=tsv(data); ds.m={}; A.draw();
+    assert.deepEqual(ds.m.deglee.bnd,[false,true]); near(ds.m.deglee.L,2e8,1e-9,'L'); near(761/(2*Math.PI*ds.m.deglee.A),T,1e-5,'T con L en la cota');
+    const r=A.K.deglee.res(); for(const k of ['Transmisividad T','Factor de goteo L','Resistencia c']) assert.equal(cell(r,k),'—',k);
+    assert.doesNotMatch(r.calc,/class="eq"/); assert.match(r.calc,/<p class="bad">L queda en su cota superior .*así que T, L y c no quedan determinados/);
+    assert.ok(r.calcT.some(l=>/^L queda en su cota superior/.test(l))); assert.match(r.calcT[0],/= —; L = —; c = L²\/T = —$/);
+    // el rótulo del ábaco, que va en la figura principal del informe en PDF, dice lo mismo que el panel
+    assert.equal(lab(),'T = — · L = — · c = —');
+  }
   // el ejemplo 4 queda en el interior y sin avisos; si el ajuste guardado llegó al máximo de iteraciones, se avisa
-  setup('deglee',0); r=A.K.deglee.res(); assert.doesNotMatch(r.calc,/class="bad"/); assert.equal(cell(r,'Factor de goteo L'),'845 m');
+  setup('deglee',0); let r=A.K.deglee.res(); assert.doesNotMatch(r.calc,/class="bad"/); assert.equal(cell(r,'Factor de goteo L'),'845 m');
+  assert.equal(lab(),'T = 1935 m²/d · L = 845 m · c = 369 d');
   A.DS().m.deglee.capped=true; r=A.K.deglee.res(); assert.match(r.calc,/no convergió/); assert.ok(r.calcT.some(l=>/no convergió/.test(l)));
 });
 
