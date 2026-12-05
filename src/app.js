@@ -20,16 +20,19 @@ const num=v=>{ if(typeof v==='number') return v; if(v===null||v===undefined) ret
   else if(s.indexOf(',')<c||s.indexOf('.')<d) s=MIL[c>=0?',':'.'].test(s)?s.replace(/[.,]/g,''):'';
   else s=s.replace(',','.');
   const x=Number(s); return s&&isFinite(x)?x:NaN; };
-const fmt=(x,d=0)=>isFinite(x)?x.toLocaleString(LOC[st.lang],{minimumFractionDigits:d,maximumFractionDigits:d,useGrouping:false}):'—';
+// los formateadores se guardan por idioma y decimales: crear las opciones en cada llamada costaba unos 75 µs (la tabla de pares de Thiem
+// formatea O(n²) números); es lo mismo que x.toLocaleString(LOC, {…})
+const NF={}, fmt=(x,d=0)=>!isFinite(x)?'—':typeof x!=='number'?x.toLocaleString(LOC[st.lang],{minimumFractionDigits:d,maximumFractionDigits:d,useGrouping:false})
+  :(NF[st.lang+d]||(NF[st.lang+d]=new Intl.NumberFormat(LOC[st.lang],{minimumFractionDigits:d,maximumFractionDigits:d,useGrouping:false}))).format(x);
 // n cifras significativas; como en sci, el exponente sube si el redondeo que se muestra llega a 10^(e+1): sig(9,9999; 3) → 10,0 (no 10,00)
 const sig=(x,n=3)=>{ if(!isFinite(x)) return '—'; if(x===0) return fmt(0,0); const f=e=>fmt(x,Math.min(Math.max(0,n-1-e),9));
-  let e=Math.floor(Math.log10(Math.abs(x))); if(Math.abs(parseFloat(f(e).replace(',','.')))>=10**(e+1)) e++; return f(e); };
+  const e=Math.floor(Math.log10(Math.abs(x))), s=f(e); return Math.abs(parseFloat(s.replace(',','.')))>=10**(e+1)?f(e+1):s; };
 const SUP={'-':'⁻','0':'⁰','1':'¹','2':'²','3':'³','4':'⁴','5':'⁵','6':'⁶','7':'⁷','8':'⁸','9':'⁹'};
 const sup=k=>String(k).split('').map(c=>SUP[c]).join('');
 // el exponente sube si la mantisa redondeada llega a 10 (o el decimal a 10^(e+1)): 9,9999·10⁻⁵ → 1,00·10⁻⁴ (no 10,00·10⁻⁵) y 0,0099999 → 0,0100
 // (como sig, con ese exponente). Se mira en el texto que se muestra: fmt redondea el decimal más corto y no el binario (9,995·10⁻⁷ → 1,00·10⁻⁶)
 const sci=(x,n=3)=>{ if(!isFinite(x)) return '—'; if(x===0) return '0'; const d=e=>e>=-2&&e<4, f=e=>d(e)?fmt(x,Math.min(Math.max(0,n-1-e),9)):fmt(x/10**e,n-1)+'·10'+sup(e);
-  let e=Math.floor(Math.log10(Math.abs(x))); if(Math.abs(parseFloat(f(e).replace(',','.')))>=(d(e)?10**(e+1):10)) e++; return f(e); };
+  const e=Math.floor(Math.log10(Math.abs(x))), s=f(e); return Math.abs(parseFloat(s.replace(',','.')))>=(d(e)?10**(e+1):10)?f(e+1):s; };
 const cl=x=>isFinite(x)?(+(+x).toPrecision(4)).toLocaleString(LOC[st.lang],{useGrouping:false,maximumFractionDigits:8}):'—';
 const nfmt=v=>{ const s=String(+(+v).toPrecision(10)); return st.lang==='en'?s:s.replace('.',','); };
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

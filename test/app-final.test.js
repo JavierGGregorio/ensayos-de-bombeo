@@ -90,3 +90,14 @@ test('curva de recuperación: un registrador se ajusta con una submuestra en log
   const r=k.res(); assert.ok(r.calcT.some(x=>x.startsWith(`Serie larga: el ajuste automático usa ${m.nfit} de los ${m.n} puntos`)));
   assert.equal(r.cells.at(-1)[1],String(rows.length));
 });
+
+test('formato de números: un formateador por idioma y decimales, y sig/sci formatean una sola vez salvo que el redondeo suba el exponente',()=>{
+  // antes: unos 75 µs por fmt (opciones nuevas en cada llamada) y el doble en sig y sci (la tabla de pares de Thiem, O(n²), tardaba 1 s
+  // con 60 lecturas); el resultado es el mismo
+  const s=A.st(), xs=Array.from({length:10000},(_,i)=>Math.exp((i%997)/50-10)*(i%3?1:-1));
+  for(const [lang,f,g,h,q] of [['es','1234,5','10,0','1,00·10⁻⁴','0,0100'],['en','1234.5','10.0','1.00·10⁻⁴','0.0100'],['pt','1234,5','10,0','1,00·10⁻⁴','0,0100']]){
+    s.lang=lang; assert.deepEqual([A.fmt(1234.5,1),A.sig(9.9999,3),A.sci(9.9999e-5,3),A.sci(0.0099999,3),A.sig(-0.00123456,2),A.fmt(NaN,2),A.sig(0)],[f,g,h,q,lang==='en'?'-0.0012':'-0,0012','—','0']);
+  }
+  s.lang='es'; const [,t]=ms(()=>{ let n=0; for(const x of xs) n+=A.fmt(x,3).length+A.sig(x,3).length+A.sci(x,3).length; return n; });
+  assert.ok(t<1500,`30 000 llamadas: ${t.toFixed(0)} ms`);
+});
