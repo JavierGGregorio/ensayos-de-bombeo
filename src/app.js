@@ -10,7 +10,16 @@ let st;
 
 /* ---------- Textos y formato ---------- */
 const tr=(k,...a)=>{ const e=I18N[k]; const s=e?(e[LI[st.lang]]??e[0]):k; return s.replace(/\{(\d+)\}/g,(m,i)=>a[+i]!==undefined?a[+i]:m); };
-const num=v=>{ if(typeof v==='number') return v; if(v===null||v===undefined) return NaN; const s=String(v).trim().replace(/\s/g,'').replace(',','.'); if(!s) return NaN; const x=Number(s); return isFinite(x)?x:NaN; };
+// Número con coma o punto decimal; acepta también el signo − (U+2212) y la notación 1,5·10⁻³ que muestra la aplicación, y los
+// separadores de miles inequívocos (1.234,5 · 1,234.5 · 1.234.567). Un único punto o una única coma es decimal (1.440 → 1,44; ver parse).
+const MIL={'.':/^[-+]?[1-9]\d{0,2}(\.\d{3})+$/,',':/^[-+]?[1-9]\d{0,2}(,\d{3})+$/};
+const num=v=>{ if(typeof v==='number') return v; if(v===null||v===undefined) return NaN;
+  let s=String(v).replace(/\s/g,'').replace(/−/g,'-').replace(/·10([⁻⁺]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+)$/,(m,e)=>'e'+[...e].map(c=>'-+0123456789'['⁻⁺⁰¹²³⁴⁵⁶⁷⁸⁹'.indexOf(c)]).join('')); if(!s) return NaN;
+  const c=s.lastIndexOf(','), d=s.lastIndexOf('.'), k=c>d?'.':',', i=Math.max(c,d);
+  if(c>=0&&d>=0) s=MIL[k].test(s.slice(0,i))?s.slice(0,i).split(k).join('')+'.'+s.slice(i+1):'';
+  else if(s.indexOf(',')<c||s.indexOf('.')<d) s=MIL[c>=0?',':'.'].test(s)?s.replace(/[.,]/g,''):'';
+  else s=s.replace(',','.');
+  const x=Number(s); return s&&isFinite(x)?x:NaN; };
 const fmt=(x,d=0)=>isFinite(x)?x.toLocaleString(LOC[st.lang],{minimumFractionDigits:d,maximumFractionDigits:d,useGrouping:false}):'—';
 const sig=(x,n=3)=>{ if(!isFinite(x)) return '—'; if(x===0) return fmt(0,0); const d=Math.max(0,n-1-Math.floor(Math.log10(Math.abs(x)))); return fmt(x,Math.min(d,9)); };
 const SUP={'-':'⁻','0':'⁰','1':'¹','2':'²','3':'³','4':'⁴','5':'⁵','6':'⁶','7':'⁷','8':'⁸','9':'⁹'};
@@ -79,31 +88,62 @@ const tuL=ds=>(TU.find(u=>u[0]===ds.Tu)||TU[1])[1];
 const obsOf=ds=>ds.obs[Math.max(0,Math.min(ds.act||0,ds.obs.length-1))];
 const mst=(h,k)=>{ h.m=h.m||{}; return h.m[k]||(h.m[k]={}); };
 
+/* ---------- Datos pegados ----------
+ * Una fila por línea (fin de línea \n, \r\n o \r). Columnas separadas por tabuladores, punto y coma o espacios; en una línea sin
+ * tabuladores ni punto y coma, la coma separa columnas (CSV) si no hay espacios ('0.5,1.2,7'), o si toda coma va seguida de un espacio
+ * (o del fin de línea) y ninguna columna queda con espacios ('0.5, 1.2'); si no, es decimal ('0,5 1,2 7'; '12 ,5' → 12 y 0,5; '0,5, 1,2'
+ * y '0.5 ,1.2' no se leen); como antes, una sola columna con una única coma se parte en ella ('0.5,1.2;'). Así toda fila que se leía
+ * antes se sigue separando igual. Números según num(). Un número con un solo
+ * separador seguido de tres cifras (1.440, 1,440) se lee con separador de miles solo si otro número de la misma línea muestra el
+ * decimal opuesto: '1.440⇥0,5' → 1440; '1.440⇥0.5' → 1,44.
+ * Las líneas que empiezan con un número y no se pueden leer se anotan en .skip (números de línea) y se avisan con say(), salvo la
+ * última si está incompleta y sin fin de línea (un solo valor, o el segundo vacío o un signo: la fila que se está escribiendo).
+ * Los últimos textos leídos quedan en memoria (LRU), porque un redibujo pide los mismos datos varias veces: no modificar el resultado.
+ */
+const cols=l=>{ l=String(l).replace(/−/g,'-').trim(); const c=/,/.test(l)&&!/[\t;]/.test(l)&&(!/\s/.test(l)||!/,\S/.test(l))?l.split(/\s*,\s*/):null; if(c&&!c.some(t=>/\s/.test(t))) return c;
+  const tk=l.split(/[\s;]+/).filter(Boolean); return tk.length===1&&(tk[0].match(/,/g)||[]).length===1?tk[0].split(','):tk; };
+const DEC={',':/^[-+]?(\d*,\d+(e[-+]?\d+)?|[1-9]\d{0,2}(\.\d{3})+,\d*)$/i,'.':/^[-+]?(\d*\.\d+(e[-+]?\d+)?|[1-9]\d{0,2}(,\d{3})+\.\d*)$/i};
+const G3={',':/^[-+]?[1-9]\d{0,2},\d{3}$/,'.':/^[-+]?[1-9]\d{0,2}\.\d{3}$/};
+const hasDec=(tk,k)=>tk.some(t=>DEC[k].test(t)&&!G3[k].test(t));
+const PC=new Map();
 function parse(txt){
-  const out=[]; let i=0;
-  for(const line of String(txt||'').split(/\r?\n/)){
-    let tk=line.trim().split(/[\s;]+/).filter(Boolean);
-    if(tk.length===1&&(tk[0].match(/,/g)||[]).length===1) tk=tk[0].split(',');
-    const v=tk.map(num).filter(x=>isFinite(x));
-    if(tk.length>=2&&isFinite(num(tk[0]))&&isFinite(num(tk[1]))){ out.push({a:num(tk[0]),b:num(tk[1]),c:num(tk[2]),i}); i++; }
-  }
+  txt=String(txt||''); let out=PC.get(txt);
+  if(out){ PC.delete(txt); PC.set(txt,out); return out; }
+  out=[]; out.skip=[]; let i=0; const lines=txt.split(/\r\n?|\n/);
+  lines.forEach((line,n)=>{
+    let tk=cols(line);
+    if(tk.some(t=>G3['.'].test(t)||G3[','].test(t))){ const k=hasDec(tk,',')&&!hasDec(tk,'.')?'.':hasDec(tk,'.')&&!hasDec(tk,',')?',':''; if(k) tk=tk.map(t=>G3[k].test(t)?t.replace(k,''):t); }
+    const a=num(tk[0]), b=num(tk[1]);
+    if(tk.length>=2&&isFinite(a)&&isFinite(b)){ out.push({a,b,c:num(tk[2]),i}); i++; }
+    else if(/^\s*["']?[-+−]?[.,]?\d/.test(line)&&!(n===lines.length-1&&(tk.length<2||/^[-+]?$/.test(tk[1])))) out.skip.push(n+1);
+  });
+  if(PC.size>=8) PC.delete(PC.keys().next().value);
+  PC.set(txt,out);
+  if(out.skip.length) say(tr('msg.skip',out.skip.length,out.skip[0],lines[out.skip[0]-1].trim().replace(/\s+/g,' ').slice(0,40)));
   return out;
 }
+// Las últimas 4 series quedan en memoria (clave: texto, unidad de tiempo, D y puntos excluidos), porque un redibujo pide la misma
+// serie varias veces: cada llamada devuelve un arreglo nuevo, pero los puntos son compartidos y no se deben modificar.
+const TC=[];
 function tpts(ds,o,corr){
-  const D=num(ds.D), off=o.off||[];
-  return parse(o.txt).map(p=>{ let s=p.b; if(corr&&D>0) s=Core.corrLibre(s,D); return {t:p.a,s,raw:p.b,i:p.i,on:!off.includes(p.i),td:p.a/tf(ds)}; }).filter(p=>p.t>0);
+  const txt=String(o.txt||''), D=corr?num(ds.D):NaN, f=tf(ds), k=f+'|'+D+'|'+JSON.stringify(o.off||[]);
+  let e=TC.find(e=>e.txt===txt&&e.k===k);
+  if(!e){ const off=new Set(o.off||[]); e={txt,k,v:parse(txt).map(p=>({t:p.a,s:D>0?Core.corrLibre(p.b,D):p.b,raw:p.b,i:p.i,on:!off.has(p.i),td:p.a/f})).filter(p=>p.t>0)}; TC.unshift(e); TC.length=Math.min(TC.length,4); }
+  return e.v.slice();
 }
 const inR=(v,rg)=>!rg||(v>=rg[0]*0.99999&&v<=rg[1]*1.00001);
 function toggle(h,i){ const s=new Set(h.off||[]); s.has(i)?s.delete(i):s.add(i); h.off=[...s]; }
 
 // Derivada logarítmica de Bourdet (L en unidades de ln t)
 function bourdet(P,L=0.2){
-  const p=P.filter(q=>q.t>0).slice().sort((a,b)=>a.t-b.t), n=p.length, out=[];
-  for(let i=1;i<n-1;i++){
-    const x=Math.log(p[i].t);
-    let j=i-1; while(j>0&&x-Math.log(p[j].t)<L) j--;
-    let k=i+1; while(k<n-1&&Math.log(p[k].t)-x<L) k++;
-    const d1=x-Math.log(p[j].t), d2=Math.log(p[k].t)-x;
+  const p=P.filter(q=>q.t>0).slice().sort((a,b)=>a.t-b.t), n=p.length, out=[], lt=p.map(q=>Math.log(q.t));
+  // j: último punto (≥ 1) a L o más antes de i, si no 0; k: primer punto (≤ n−2) a L o más después de i, si no n−1.
+  // Ambos solo avanzan con i, así que el cálculo es lineal también con series de registradores de miles de puntos.
+  for(let i=1,j=0,k=1;i<n-1;i++){
+    const x=lt[i];
+    while(j<i-1&&x-lt[j+1]>=L) j++;
+    if(k<=i) k=i+1; while(k<n-1&&lt[k]-x<L) k++;
+    const d1=x-lt[j], d2=lt[k]-x;
     if(!(d1>0&&d2>0)) continue;
     const m1=(p[i].s-p[j].s)/d1, m2=(p[k].s-p[i].s)/d2;
     out.push({t:p[i].t,d:(m1*d2+m2*d1)/(d1+d2)});
@@ -112,10 +152,11 @@ function bourdet(P,L=0.2){
 }
 
 // Curvas tipo adimensionales en memoria: W y dW/d ln(1/u) en función de log10(1/u)
+// Se descarta la usada hace más tiempo (LRU): las curvas de la familia, pedidas en cada cuadro, no se recalculan al mover un control
 const CC=new Map();
 function fcurve(key,f,l0=-1.5,l1=10){
-  if(CC.has(key)) return CC.get(key);
-  if(CC.size>160) CC.clear();
+  if(CC.has(key)){ const c=CC.get(key); CC.delete(key); CC.set(key,c); return c; }
+  if(CC.size>160) CC.delete(CC.keys().next().value);
   const c=[], n=Math.round((l1-l0)/0.025);
   for(let i=0;i<=n;i++){ const lx=l0+i*0.025; c.push({lx,w:f(10**-lx)}); }
   for(let i=0;i<c.length;i++){ const a=c[Math.max(0,i-1)], b=c[Math.min(c.length-1,i+1)]; c[i].dw=(b.w-a.w)/((b.lx-a.lx)*LN10); }
@@ -141,21 +182,27 @@ function famLabels(F,items){
   return g;
 }
 // Ejes de los datos reales sobre el ábaco (arriba y a la derecha)
+// Las décadas se cuentan con logaritmos para no desbordar con escalas extremas (L = 1,8·10³⁰⁸ en De Glee colgaba la pestaña);
+// con una escala no finita no hay eje, y nunca se recorren más de 400 décadas
 function dataAxes(F,sx,sy,xl,yl){
   let g='', ex='';
-  const kx0=Math.floor(Math.log10(10**F.x0*sx))-1, kx1=Math.ceil(Math.log10(10**F.x1*sx))+1;
-  for(let k=kx0;k<=kx1;k++){ const x=F.X(10**k/sx); if(x<F.L-1||x>F.L+F.pw+1) continue; g+=`<line class="ov" x1="${x}" x2="${x}" y1="${F.T}" y2="${F.T+F.ph}"/>`; ex+=`<text class="ovt" x="${x}" y="${F.T-9}" text-anchor="middle">${tickLog(k)}</text>`; }
-  const ky0=Math.floor(Math.log10(10**F.y0*sy))-1, ky1=Math.ceil(Math.log10(10**F.y1*sy))+1;
-  for(let k=ky0;k<=ky1;k++){ const y=F.Y(10**k/sy); if(y<F.T-1||y>F.T+F.ph+1) continue; g+=`<line class="ov" y1="${y}" y2="${y}" x1="${F.L}" x2="${F.L+F.pw}"/>`; ex+=`<text class="ovt" x="${F.L+F.pw+6}" y="${y+4}">${tickLog(k)}</text>`; }
+  const at=(k,s)=>{ const v=10**k/s; return v>0&&v<Infinity?v:10**(k-Math.log10(s)); };
+  const lx=Math.log10(sx), kx0=Math.floor(F.x0+lx)-1, kx1=Math.ceil(F.x1+lx)+1;
+  for(let k=kx0;k<=kx1&&k-kx0<400;k++){ const x=F.X(at(k,sx)); if(!(x>=F.L-1&&x<=F.L+F.pw+1)) continue; g+=`<line class="ov" x1="${x}" x2="${x}" y1="${F.T}" y2="${F.T+F.ph}"/>`; ex+=`<text class="ovt" x="${x}" y="${F.T-9}" text-anchor="middle">${tickLog(k)}</text>`; }
+  const ly=Math.log10(sy), ky0=Math.floor(F.y0+ly)-1, ky1=Math.ceil(F.y1+ly)+1;
+  for(let k=ky0;k<=ky1&&k-ky0<400;k++){ const y=F.Y(at(k,sy)); if(!(y>=F.T-1&&y<=F.T+F.ph+1)) continue; g+=`<line class="ov" y1="${y}" y2="${y}" x1="${F.L}" x2="${F.L+F.pw}"/>`; ex+=`<text class="ovt" x="${F.L+F.pw+6}" y="${y+4}">${tickLog(k)}</text>`; }
   ex+=`<text class="ovt ttl" x="${F.L+F.pw+F.R-4}" y="${F.T-9}" text-anchor="end">${esc(xl)}</text><text class="ovt ttl" transform="translate(${F.L+F.pw+F.R-6} ${F.T+F.ph/2}) rotate(-90)" text-anchor="middle">${esc(yl)}</text>`;
   return {g,ex};
 }
 
 /* ---------- Gráficos ---------- */
 let clipN=0;
-const nice=x=>{ const e=Math.floor(Math.log10(x)), f=x/10**e; return (f<=1?1:f<=2?2:f<=2.5?2.5:f<=5?5:10)*10**e; };
-function linR(lo,hi,n){ if(!(hi>lo)) hi=lo+1; const s=nice((hi-lo)/n); return [Math.floor(lo/s+1e-9)*s,Math.ceil(hi/s-1e-9)*s,s]; }
-function logR(vals,pad=1.3,min=2){ const v=vals.filter(x=>x>0&&isFinite(x)); if(!v.length) return [0,2]; let a=Math.floor(Math.log10(Math.min(...v)/pad)), b=Math.ceil(Math.log10(Math.max(...v)*pad)); while(b-a<min) a--; return [a,b]; }
+// Paso redondo (1, 2, 2,5 o 5 por una potencia de 10); 1 si x no es un número positivo finito
+const nice=x=>{ if(!(x>0&&x<Infinity)) return 1; const e=Math.max(-323,Math.floor(Math.log10(x))), f=x/10**e; return (f<=1?1:f<=2?2:f<=2.5?2.5:f<=5?5:10)*10**e; };
+// Rango lineal [a, b, paso]; con datos no finitos o que desbordan devuelve un rango válido (con NaN, frame no terminaba)
+function linR(lo,hi,n){ if(!isFinite(lo)) lo=0; if(!(hi>lo&&hi<Infinity)) hi=lo+Math.max(1,Math.abs(lo)*1e-9); const s=nice((hi-lo)/n), a=Math.floor(lo/s+1e-9)*s, b=Math.ceil(hi/s-1e-9)*s; return b>a&&isFinite(a)&&isFinite(b)?[a,b,s]:[0,1,nice(1/n)]; }
+// Rango logarítmico en décadas enteras; siempre finito (sin desbordar con valores extremos) y sin límite de cantidad de valores
+function logR(vals,pad=1.3,min=2){ let lo=Infinity, hi=0; for(const x of vals) if(x>0&&isFinite(x)){ if(x<lo) lo=x; if(x>hi) hi=x; } if(!(hi>0)) return [0,2]; const la=Math.log10(lo/pad), lb=Math.log10(hi*pad); let a=Math.floor(isFinite(la)?la:Math.log10(lo)-Math.log10(pad)), b=Math.ceil(isFinite(lb)?lb:Math.log10(hi)+Math.log10(pad)); while(b-a<min) a--; return [a,b]; }
 // Decimales que necesita el paso de las marcas (2,5 → 1; 0,25 → 2; 50 → 0)
 const stepDec=s=>{ for(let d=0;d<9;d++){ const x=s*10**d; if(Math.abs(x-Math.round(x))<1e-6*Math.max(1,x)) return d; } return 9; };
 const tickLin=(v,s)=>fmt(v,stepDec(s));
@@ -163,7 +210,10 @@ function frame(W,H,o){
   const sm=W<520, L=sm?46:60, R=o.right?(sm?40:54):16, T=o.top===2?46:o.top?30:14, B=42;
   const pw=Math.max(20,W-L-R), ph=Math.max(20,H-T-B);
   const fx=o.xlog?Math.log10:v=>v, fy=o.ylog?Math.log10:v=>v;
-  const [x0,x1]=o.x, [y0,y1]=o.y;
+  // Un rango no finito o vacío (datos imposibles), o en escala logarítmica fuera de ±400 décadas, pasa a [0, 1]; un paso inválido se
+  // recalcula y cada bucle de marcas tiene un tope: el gráfico siempre termina
+  const rg=(r,lg)=>isFinite(r[0])&&isFinite(r[1])&&r[1]>r[0]&&(!lg||r[0]>-400&&r[1]<400)?r:[0,1], stp=(s,a,b)=>s>0&&(b-a)/s<=50?s:nice((b-a)/5);
+  const [x0,x1]=rg(o.x,o.xlog), [y0,y1]=rg(o.y,o.ylog);
   const X=v=>L+(fx(v)-x0)/(x1-x0)*pw;
   const Y=o.inv?v=>T+(fy(v)-y0)/(y1-y0)*ph:v=>T+(y1-fy(v))/(y1-y0)*ph;
   const ix=px=>{ const q=x0+(px-L)/pw*(x1-x0); return o.xlog?10**q:q; };
@@ -174,9 +224,9 @@ function frame(W,H,o){
     if(span<0.999){
       // Rango ampliado de menos de un ciclo: marcas lineales dentro del eje logarítmico
       const a=10**x0, b=10**x1, s=nice((b-a)/(sm?3:5)), h=s/2;
-      for(let i=Math.ceil(a/h-1e-9);;i++){ const v=i*h; if(v>b*(1+1e-9)) break; if(!(v>0)) continue; const maj=i%2===0; g+=`<line class="${maj?'gM':'gm'}" x1="${X(v)}" x2="${X(v)}" y1="${T}" y2="${T+ph}"/>`; if(maj) g+=`<text x="${X(v)}" y="${T+ph+17}" text-anchor="middle">${tickLin(v,s)}</text>`; }
+      for(let i=Math.ceil(a/h-1e-9),n=0;n<200;i++,n++){ const v=i*h; if(!(v<=b*(1+1e-9))) break; if(!(v>0)) continue; const maj=i%2===0; g+=`<line class="${maj?'gM':'gm'}" x1="${X(v)}" x2="${X(v)}" y1="${T}" y2="${T+ph}"/>`; if(maj) g+=`<text x="${X(v)}" y="${T+ph+17}" text-anchor="middle">${tickLin(v,s)}</text>`; }
     }else{
-      const every=span>(sm?4:8)?2:1, kA=Math.floor(x0+1e-9), kB=Math.ceil(x1-1e-9), mid=span<1.6;
+      const every=span>(sm?4:8)?2:1, kA=Math.floor(x0+1e-9), kB=Math.min(Math.ceil(x1-1e-9),kA+400), mid=span<1.6;
       for(let k=kA;k<=kB;k++) for(let m=1;m<10;m++){
         const lv=k+Math.log10(m); if(lv<x0-1e-9||lv>x1+1e-9) continue;
         const x=X(m*10**k); g+=`<line class="${m===1?'gM':'gm'}" x1="${x}" x2="${x}" y1="${T}" y2="${T+ph}"/>`;
@@ -185,17 +235,17 @@ function frame(W,H,o){
       }
     }
   }else{
-    const s=o.xs, h=s/2;
-    for(let i=Math.ceil(x0/h-1e-9);;i++){ const v=(i*h)||0; if(v>x1+1e-9) break; const maj=i%2===0; g+=`<line class="${maj?'gM':'gm'}" x1="${X(v)}" x2="${X(v)}" y1="${T}" y2="${T+ph}"/>`; if(maj&&(!sm||i%4===0)) g+=`<text x="${X(v)}" y="${T+ph+17}" text-anchor="middle">${tickLin(v,s)}</text>`; }
+    const s=stp(o.xs,x0,x1), h=s/2;
+    for(let i=Math.ceil(x0/h-1e-9),n=0;n<200;i++,n++){ const v=(i*h)||0; if(!(v<=x1+1e-9)) break; const maj=i%2===0; g+=`<line class="${maj?'gM':'gm'}" x1="${X(v)}" x2="${X(v)}" y1="${T}" y2="${T+ph}"/>`; if(maj&&(!sm||i%4===0)) g+=`<text x="${X(v)}" y="${T+ph+17}" text-anchor="middle">${tickLin(v,s)}</text>`; }
   }
   if(o.ylog){
-    for(let k=y0;k<=y1;k++){
+    for(let k=y0;k<=Math.min(y1,y0+400);k++){
       for(let m=1;m<10;m++){ if(k===y1&&m>1) break; const y=Y(m*10**k); g+=`<line class="${m===1?'gM':'gm'}" y1="${y}" y2="${y}" x1="${L}" x2="${L+pw}"/>`; }
       g+=`<text x="${L-7}" y="${Y(10**k)+4}" text-anchor="end">${tickLog(k)}</text>`;
     }
   }else{
-    const s=o.ys, h=s/2;
-    for(let i=Math.ceil(y0/h-1e-9);;i++){ const v=(i*h)||0; if(v>y1+1e-9) break; const maj=i%2===0; g+=`<line class="${maj?'gM':'gm'}" y1="${Y(v)}" y2="${Y(v)}" x1="${L}" x2="${L+pw}"/>`; if(maj) g+=`<text x="${L-7}" y="${Y(v)+4}" text-anchor="end">${tickLin(v,s)}</text>`; }
+    const s=stp(o.ys,y0,y1), h=s/2;
+    for(let i=Math.ceil(y0/h-1e-9),n=0;n<200;i++,n++){ const v=(i*h)||0; if(!(v<=y1+1e-9)) break; const maj=i%2===0; g+=`<line class="${maj?'gM':'gm'}" y1="${Y(v)}" y2="${Y(v)}" x1="${L}" x2="${L+pw}"/>`; if(maj) g+=`<text x="${L-7}" y="${Y(v)+4}" text-anchor="end">${tickLin(v,s)}</text>`; }
   }
   g+=`<rect class="ax" x="${L}" y="${T}" width="${pw}" height="${ph}"/>`;
   g+=`<text x="${L+pw/2}" y="${H-6}" text-anchor="middle">${esc(o.xl)}</text>`;
@@ -246,7 +296,8 @@ function ensureType(ds,o){
   return m;
 }
 function jacobDefault(ds,o,P){
-  const r=num(o.r), Q=Qd(ds), on=P.filter(p=>p.on&&p.s>0);
+  // Tramo inicial de la recta: desde el primer tiempo con u < ulim hasta el final (los datos pueden venir en cualquier orden)
+  const r=num(o.r), Q=Qd(ds), on=P.filter(p=>p.on&&p.s>0).sort((a,b)=>a.t-b.t);
   const tmin=Math.min(...P.map(p=>p.t)), tmax=Math.max(...P.map(p=>p.t));
   if(on.length<4||!(r>0&&Q>0)) return [tmin,tmax];
   const pts=on.map(p=>({t:p.td,s:p.s})), g=initType('theis',pts,[]);
