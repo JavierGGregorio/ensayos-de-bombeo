@@ -90,15 +90,18 @@ const mst=(h,k)=>{ h.m=h.m||{}; return h.m[k]||(h.m[k]={}); };
 
 /* ---------- Datos pegados ----------
  * Una fila por línea (fin de línea \n, \r\n o \r). Columnas separadas por tabuladores, punto y coma o espacios; en una línea sin
- * tabuladores ni punto y coma, la coma separa columnas (CSV) si no hay espacios o si ninguna coma queda entre dos caracteres que no son
- * espacios ('0.5,1.2,7', '0.5, 1.2'); si no, es decimal ('0,5 1,2 7'; '0,5, 1,2' no se lee). Números según num(). Un número con un solo
+ * tabuladores ni punto y coma, la coma separa columnas (CSV) si no hay espacios ('0.5,1.2,7'), o si toda coma va seguida de un espacio
+ * (o del fin de línea) y ninguna columna queda con espacios ('0.5, 1.2'); si no, es decimal ('0,5 1,2 7'; '12 ,5' → 12 y 0,5; '0,5, 1,2'
+ * y '0.5 ,1.2' no se leen); como antes, una sola columna con una única coma se parte en ella ('0.5,1.2;'). Así toda fila que se leía
+ * antes se sigue separando igual. Números según num(). Un número con un solo
  * separador seguido de tres cifras (1.440, 1,440) se lee con separador de miles solo si otro número de la misma línea muestra el
  * decimal opuesto: '1.440⇥0,5' → 1440; '1.440⇥0.5' → 1,44.
  * Las líneas que empiezan con un número y no se pueden leer se anotan en .skip (números de línea) y se avisan con say(), salvo la
  * última si está incompleta y sin fin de línea (un solo valor, o el segundo vacío o un signo: la fila que se está escribiendo).
  * Los últimos textos leídos quedan en memoria (LRU), porque un redibujo pide los mismos datos varias veces: no modificar el resultado.
  */
-const cols=l=>{ l=String(l).replace(/−/g,'-').trim(); return /,/.test(l)&&!/[\t;]/.test(l)&&(!/\s/.test(l)||!/\S,\S/.test(l))?l.split(/\s*,\s*/):l.split(/[\s;]+/).filter(Boolean); };
+const cols=l=>{ l=String(l).replace(/−/g,'-').trim(); const c=/,/.test(l)&&!/[\t;]/.test(l)&&(!/\s/.test(l)||!/,\S/.test(l))?l.split(/\s*,\s*/):null; if(c&&!c.some(t=>/\s/.test(t))) return c;
+  const tk=l.split(/[\s;]+/).filter(Boolean); return tk.length===1&&(tk[0].match(/,/g)||[]).length===1?tk[0].split(','):tk; };
 const DEC={',':/^[-+]?(\d*,\d+(e[-+]?\d+)?|[1-9]\d{0,2}(\.\d{3})+,\d*)$/i,'.':/^[-+]?(\d*\.\d+(e[-+]?\d+)?|[1-9]\d{0,2}(,\d{3})+\.\d*)$/i};
 const G3={',':/^[-+]?[1-9]\d{0,2},\d{3}$/,'.':/^[-+]?[1-9]\d{0,2}\.\d{3}$/};
 const hasDec=(tk,k)=>tk.some(t=>DEC[k].test(t)&&!G3[k].test(t));
