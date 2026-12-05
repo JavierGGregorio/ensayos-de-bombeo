@@ -287,7 +287,8 @@ function ensureType(ds,o){
   return m;
 }
 function jacobDefault(ds,o,P){
-  const r=num(o.r), Q=Qd(ds), on=P.filter(p=>p.on&&p.s>0);
+  // Tramo inicial de la recta: desde el primer tiempo con u < ulim hasta el final (los datos pueden venir en cualquier orden)
+  const r=num(o.r), Q=Qd(ds), on=P.filter(p=>p.on&&p.s>0).sort((a,b)=>a.t-b.t);
   const tmin=Math.min(...P.map(p=>p.t)), tmax=Math.max(...P.map(p=>p.t));
   if(on.length<4||!(r>0&&Q>0)) return [tmin,tmax];
   const pts=on.map(p=>({t:p.td,s:p.s})), g=initType('theis',pts,[]);
