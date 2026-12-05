@@ -411,7 +411,7 @@ K.type={
     const T=Q/(4*PI*A), S=4*T*BA/(r*r);
     g+=`<text x="${F.L+10}" y="${F.T+20}" class="ttl">${esc(F.sm?tr('ab.boulton').split(' · ')[0]:tr('ab.boulton'))}</text><text x="${F.L+10}" y="${F.T+38}">${esc(o.name)} · r = ${cl(r)} m · T = ${sig(T,3)} m²/d · S = ${sci(S,3)} · Sy = ${sig(S*m.sh[1],3)}</text>`;
     g+=`<circle class="pt" cx="${F.L+14}" cy="${F.T+52}" r="3.6"/><text x="${F.L+22}" y="${F.T+56}">uA = r²S/(4Tt)</text><circle class="pB" cx="${F.L+14}" cy="${F.T+70}" r="3.4"/><text x="${F.L+22}" y="${F.T+74}">uB = r²Sy/(4Tt)</text>`;
-    g+=`<line class="cv" x1="${F.L+8}" y1="${F.T+88}" x2="${F.L+21}" y2="${F.T+88}"/><text x="${F.L+27}" y="${F.T+92}">r/B = ${sig(m.sh[0],2)} · Sy/S = ${sig(m.sh[1],2)}</text>`;
+    if(!F.sm) g+=`<line class="cv" x1="${F.L+8}" y1="${F.T+88}" x2="${F.L+21}" y2="${F.T+88}"/><text x="${F.L+27}" y="${F.T+92}">r/B = ${sig(m.sh[0],2)} · Sy/S = ${sig(m.sh[1],2)}</text>`; // en pantallas angostas tapaba las curvas
     return {svg:g,geo:{F,handles:[],drag:null,picks}};
   },
   drawData(W,H){
@@ -423,8 +423,8 @@ K.type={
     const F=frame(W,H,{xlog:1,ylog:1,x:[x0,x1],y:[y0,y1],top:1,right:1,xl:tr('ax.t',tuL(ds)),yl:tr(M().corr&&num(ds.D)>0?'ax.sc':'ax.s')});
     const Bt=m.B*tf(ds), A=m.A;
     let g=F.g+rangeShade(F,m.rg)+F.clip, ex='';
-    for(let k=Math.floor(x0-Math.log10(Bt))-1;k<=Math.ceil(x1-Math.log10(Bt))+1;k++){ const x=F.X(10**k*Bt); if(x<F.L-1||x>F.L+F.pw+1) continue; g+=`<line class="ov" x1="${x}" x2="${x}" y1="${F.T}" y2="${F.T+F.ph}"/>`; ex+=`<text class="ovt" x="${x}" y="${F.T-9}" text-anchor="middle">${tickLog(k)}</text>`; }
-    for(let k=Math.floor(y0-Math.log10(A))-1;k<=Math.ceil(y1-Math.log10(A))+1;k++){ const y=F.Y(10**k*A); if(y<F.T-1||y>F.T+F.ph+1) continue; g+=`<line class="ov" y1="${y}" y2="${y}" x1="${F.L}" x2="${F.L+F.pw}"/>`; ex+=`<text class="ovt" x="${F.L+F.pw+6}" y="${y+4}">${tickLog(k)}</text>`; }
+    for(let k=Math.floor(x0-Math.log10(Bt))-1;k<=Math.ceil(x1-Math.log10(Bt))+1&&isFinite(k);k++){ const x=F.X(10**k*Bt); if(!(x>=F.L-1&&x<=F.L+F.pw+1)) continue; g+=`<line class="ov" x1="${x}" x2="${x}" y1="${F.T}" y2="${F.T+F.ph}"/>`; ex+=`<text class="ovt" x="${x}" y="${F.T-9}" text-anchor="middle">${tickLog(k)}</text>`; }
+    for(let k=Math.floor(y0-Math.log10(A))-1;k<=Math.ceil(y1-Math.log10(A))+1&&isFinite(k);k++){ const y=F.Y(10**k*A); if(!(y>=F.T-1&&y<=F.T+F.ph+1)) continue; g+=`<line class="ov" y1="${y}" y2="${y}" x1="${F.L}" x2="${F.L+F.pw}"/>`; ex+=`<text class="ovt" x="${F.L+F.pw+6}" y="${y+4}">${tickLog(k)}</text>`; }
     const pts=c=>c.filter(q=>q.w>1e-9).map(q=>[F.X(10**q.lx*Bt),F.Y(A*q.w)]);
     if(FAM[type]){ for(const v of FAM[type]){ const sh=type==='walton'?[v]:[v,m.sh[1]]; g+=`<path class="cf" d="${pathOf(pts(curve(type,sh)))}"/>`; } }
     const c=curve(type,m.sh);
@@ -496,15 +496,11 @@ K.type={
 // Recta de Cooper-Jacob (también corregida para acuífero libre)
 function jacobFit(ds,o,m){
   const P=tpts(ds,o,M().corr).filter(p=>p.on&&inR(p.t,m.rg));
-  if(P.length<2) return null;
-  const l=Core.linfit(P.map(p=>Math.log10(p.td)),P.map(p=>p.s)); if(!l||!(l.b>0)) return null;
+  if(P.length<2||P.every(p=>p.td===P[0].td)) return null; // con un solo tiempo no hay recta (el resto de coma flotante de la media daba una pendiente falsa, finita o infinita)
+  const l=Core.linfit(P.map(p=>Math.log10(p.td)),P.map(p=>p.s)); if(!l||!(l.b>0&&l.b<Infinity)) return null;
   const Q=Qd(ds), r=num(o.r), T=LN10*Q/(4*PI*l.b), t0=10**(-l.a/l.b), S=2.25*T*t0/(r*r);
   const umax=r*r*S/(4*T*Math.min(...P.map(p=>p.td)));
   return {a:l.a,b:l.b,r2:l.r2,T,t0,S,umax,n:P.length,rms:l.rms};
-}
-function semilogTime(ds,o,m,F0){
-  const P=tpts(ds,o,M().corr), dv=st.opt.deriv?bourdet(P.filter(p=>p.s>0)).filter(d=>d.d>0):[];
-  return {P,dv};
 }
 K.jacob={
   hint:()=>tr('h.line'),
