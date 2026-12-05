@@ -70,6 +70,16 @@ test('Wh: límites y NaN',()=>{
   isNaN_(C.Wh(NaN,1),'Wh(NaN, 1)'); isNaN_(C.Wh(1,NaN),'Wh(1, NaN)'); isNaN_(C.Wh(-1,1),'Wh(-1, 1)'); isNaN_(C.Wh(0,NaN),'Wh(0, NaN)');
 });
 
+test('sHantush y sDeGlee: descensos dimensionales frente a mpmath (quad de la integral de Hantush y besselk, 50 dígitos)',()=>{
+  // s = Q/(4πT)·W(r²S/(4Tt), r/L) con argumentos (Q, T, S, L, r, t) y s = Q/(2πT)·K0(r/L) con (Q, T, L, r); m, d, m³/d y m²/d
+  for(const [a,v] of [[[761,1800,1.5e-3,900,90,0.1],0.11404447013997074],[[761,1800,1.5e-3,900,90,10],0.1633106129571986],[[1000,500,1e-4,50,20,0.01],0.35476564194336762],
+    [[1000,500,1e-4,2000,5,1e-4],0.60751901304549185],[[432,250,2e-4,120,300,3],0.017146807974472085]]) near(C.sHantush(...a),v,1e-12,`sHantush(${a})`);
+  for(const [a,v] of [[[720,349,188,10],1.0023161158705711],[[720,349,188,300],0.062050769872435147],[[1000,500,1e3,0.5],2.4563447177611832],[[761,2000,1000,50],0.18859320396934194]])
+    near(C.sDeGlee(...a),v,1e-14,`sDeGlee(${a})`);
+  // régimen permanente: W(u → 0, r/L) = 2·K0(r/L), así que Hantush a tiempo muy largo da De Glee
+  near(C.sHantush(761,1800,1.5e-3,900,90,1e9),C.sDeGlee(761,1800,900,90),1e-12,'Hantush a tiempo largo = De Glee');
+});
+
 /* ---------- Boulton ---------- */
 
 test('Wb y WbB: referencias de mpmath (Talbot a 20 dígitos y forma integral exacta) con error relativo < 1e-9',()=>{

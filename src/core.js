@@ -318,11 +318,6 @@ function fitDeGlee(pts,A0,L0,mode){
   return {A,L,rms,se:r.se,cov:r.cov,bnd:r.bnd,capped:r.capped,it:r.it};
 }
 
-// Recta semilogarítmica s = a + b·log10(x)
-function semilog(pts,origin){
-  return linfit(pts.map(p=>Math.log10(p.x)),pts.map(p=>p.y),origin);
-}
-
 // Corrección de Jacob para acuífero libre
 const corrLibre=(s,D)=>D>0?s-s*s/(2*D):s;
 
@@ -397,5 +392,5 @@ function Winv(w){
   return Math.exp((a+b)/2);
 }
 
-const Core={EULER,W,I0,K0,Wh,Wb,WbB,stehfest,sTheis,sHantush,sDeGlee,solve,inverse,lm,linfit,TYPE,fitType,fitDeGlee,semilog,corrLibre,interpLog,stepTest,rorabaugh,imageWells,superpose,Winv};
+const Core={EULER,W,I0,K0,Wh,Wb,WbB,stehfest,sTheis,sHantush,sDeGlee,solve,inverse,lm,linfit,TYPE,fitType,fitDeGlee,corrLibre,interpLog,stepTest,rorabaugh,imageWells,superpose,Winv};
 if(typeof module!=='undefined') module.exports=Core;
