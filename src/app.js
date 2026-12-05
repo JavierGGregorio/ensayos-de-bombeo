@@ -532,8 +532,11 @@ K.imgdist={
     h+=`<p>${esc(tr('k.jline',sig(m.rg[0],3),sig(m.rg[1],3),tuL(ds),sig(c.b,4),sig(c.t0*tf(ds),4)))}</p>`;
     h+=lineP(tr('k.xlogt',tuL(ds)),'s',c.a-c.b*Math.log10(tf(ds)),c.b,c.r2);
     h+=`<p class="eq">T = ${sig(c.T,3)} m²/d · S = ${sci(c.S,3)}</p>`;
-    const ok=c.umax<num(st.opt.ulim), uT=tr(ok?'k.uok':'k.ubad',sci(c.umax,2),fmt(num(st.opt.ulim),2)), k1=tr('k.img1',sig(c.ts,3),tuL(ds),sig(c.sObs,3),sig(c.sLine,3),sig(c.si,3)), tsd=c.ts/tf(ds), calcT=[uT,k1];
-    h+=`<p class="${ok?'ok':'bad'}">${esc(uT)}</p><p>${esc(k1)}</p>`;
+    // con estos T, S y r′, u < ulim recién desde tu y el pozo imagen pesa más del 5 % desde tb (d): sin dos lecturas entre ambos no hay tramo que cumpla
+    // las dos comprobaciones y correr las barras no sirve (con u ≥ 0,1 en el tramo, T, S y sobre todo r′ están demasiado sesgados para saberlo: primero va la barra izquierda)
+    const ul=num(st.opt.ulim), ok=c.umax<ul, tu=r*r*c.S/(4*c.T*ul), tb=c.ri*c.ri*c.S/(4*c.T*Math.log(20)), nowin=isFinite(tb)&&c.umax<0.1&&tpts(ds,o,false).filter(p=>p.on&&p.td>tu&&p.td<=tb).length<2;
+    const uT=nowin?tr('k.img6',sci(c.umax,2),fmt(100*c.img,c.img<0.1?1:0),fmt(ul,2),sig(tu*tf(ds),3),sig(tb*tf(ds),3),tuL(ds)):tr(ok?'k.uok':'k.ubad',sci(c.umax,2),fmt(ul,2)), k1=tr('k.img1',sig(c.ts,3),tuL(ds),sig(c.sObs,3),sig(c.sLine,3),sig(c.si,3)), tsd=c.ts/tf(ds), calcT=[uT,k1];
+    h+=`<p class="${ok&&!nowin?'ok':'bad'}">${esc(uT)}</p><p>${esc(k1)}</p>`;
     if(c.none){ h+=`<p>${esc(tr('k.noimg'))}</p>`; calcT.push(tr('k.noimg')); }
     else{
       h+=`<p class="eq">W(u′) = 4πT·|sᵢ|/Q = ${sig(c.wi,4)} → u′ = ${sci(c.up,3)}</p>`;
@@ -542,7 +545,7 @@ K.imgdist={
       h+=`<p>${esc(tr(c.type==='barrera'?'k.img.bar':'k.img.rech'))} ${esc(tr('k.img2',sig(c.ri/2,3)))}</p>`;
       calcT.push(`W(u') = 4·pi·T·|si|/Q = ${sig(c.wi,4)}; u' = ${sci(c.up,3)}`,`r' = sqrt(4·T·t*·u'/S) = sqrt(4·${sig(c.T,3)}·${sig(tsd,4)} d·${sci(c.up,3)}/${sci(c.S,3)}) = ${sig(c.ri,3)} m`);
       // el pozo imagen ya inclina la recta al final del tramo: T, S y r′ quedan sesgados
-      if(c.img>0.05){ const ms=tr('k.img4',fmt(100*c.img,0)); h+=`<p class="bad">${esc(ms)}</p>`; calcT.push(ms); }
+      if(c.img>0.05&&!nowin){ const ms=tr('k.img4',fmt(100*c.img,0)); h+=`<p class="bad">${esc(ms)}</p>`; calcT.push(ms); }
     }
     if(st.opt.deriv) h+=`<p class="note">${esc(tr('k.img3'))}</p>`;
     return {cells,lines,calc:h,calcT,point:o};

@@ -59,3 +59,31 @@ test('Pozo imagen: ejemplo 15 con el tramo por defecto (datos generados con r′
     }
   }
 });
+
+test('Pozo imagen: en el ejemplo 15 no hay tramo con u < 0,01 libre del borde; con u < 0,05 sí',()=>{
+  // Con T, S y r′ de un tramo, u < ulim recién desde tu = r²S/(4T·ulim) y el pozo imagen pesa más del 5 % desde tb = r′²S/(4T·ln 20).
+  // Sin dos lecturas entre ambos ningún tramo cumple las dos comprobaciones y correr las barras no sirve (aviso k.img6).
+  // Con los parámetros del ejemplo (T = 527, S = 0,119, r′ = 159): tu = 0,565 d > tb = 0,476 d; hace falta r′/r > √(ln 20/0,01) = 17,3.
+  const o=EX['bar.time'][0].d.obs[0], Q=60*24, r=10, P=o.data.map(([t,s])=>({t,s})), ts=P.map(p=>p.t);
+  const tramo=rg=>{
+    const J=P.filter(p=>p.t>=rg[0]*0.99999&&p.t<=rg[1]*1.00001), c=imgdist(J.map(p=>Math.log10(p.t)),J.map(p=>p.s),r,Q,40,C.interpLog(P,40));
+    return {...c,umax:r*r*c.S/(4*c.T*J[0].t),img:Math.exp(-c.ri*c.ri*c.S/(4*c.T*rg[1])),tb:c.ri*c.ri*c.S/(4*c.T*Math.log(20)),tu:ul=>r*r*c.S/(4*c.T*ul)};
+  };
+  const libres=(c,ul)=>ts.filter(t=>t>c.tu(ul)&&t<=c.tb);
+  const l0=Math.log10(ts[0]), sp=Math.log10(ts[ts.length-1])-l0, d=tramo([10**(l0+0.3*sp),10**(l0+0.55*sp)]);
+  // tramo por defecto: fallan las dos comprobaciones con u < 0,01 y no hay tramo que cumpla ambas
+  near(d.tb,0.477383622421,1e-9,'tb del tramo por defecto'); near(d.tu(0.01),0.551920446318,1e-9,'tu con u < 0,01'); near(d.tu(0.05),0.110384089264,1e-9,'tu con u < 0,05');
+  assert.ok(d.umax>=0.01&&d.img>0.05,'en el tramo por defecto fallan las dos comprobaciones');
+  assert.deepEqual(libres(d,0.01),[],'con u < 0,01 no queda ninguna lectura libre del borde');
+  assert.deepEqual(libres(d,0.05),[0.12,0.15,0.2,0.3,0.4],'con u < 0,05 quedan cinco lecturas');
+  // 0,3 a 0,5 d: solo falla u, pero correr la barra izquierda tampoco sirve
+  const b=tramo([0.3,0.5]);
+  near(b.umax,0.01931352826,1e-8,'u en 0,3 d'); near(b.img,0.04582359777,1e-8,'aporte del pozo imagen en 0,5 d');
+  near(b.tu(0.01),0.579405847736,1e-9,'tu'); near(b.tb,0.514558011827,1e-9,'tb'); assert.deepEqual(libres(b,0.01),[],'sin lecturas libres');
+  // aceptando u < 0,05, el tramo 0,2 a 0,4 d cumple las dos comprobaciones y da T, S y r′ cerca de los del ejemplo
+  const g=tramo([0.2,0.4]);
+  near(g.T,523.684591884,1e-9,'T'); near(g.S,0.119084136149,1e-9,'S'); near(g.ri,162.383325809,1e-8,'r′');
+  near(g.umax,0.02842458466,1e-8,'u en 0,2 d'); near(g.img,0.02357552448,1e-8,'aporte del pozo imagen en 0,4 d');
+  assert.ok(g.umax<0.05&&g.img<0.05,'0,2 a 0,4 d cumple las dos comprobaciones con u < 0,05');
+  near(g.T,527,0.01,'T con que se generaron los datos'); near(g.S,0.119,0.01,'S con que se generaron los datos'); near(g.ri,159,0.03,'r′ con que se generaron los datos');
+});
