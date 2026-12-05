@@ -217,7 +217,8 @@ function inverse(A){
 }
 
 // Levenberg-Marquardt genérico. res(p) devuelve el vector de residuos; opt: lo, hi (cotas), iter (máximo de iteraciones).
-// Cotas por conjunto activo: si un parámetro está en su cota y el paso lo saca, se fija y se resuelve el sistema reducido.
+// Cotas por conjunto activo: si un parámetro está en su cota y tanto el paso como el gradiente (−Jᵀr) lo sacan, se fija y se
+// resuelve el sistema reducido; con el gradiente hacia dentro no se fija (solo se recorta el paso), para no parar fuera del óptimo.
 // Devuelve p, sse, rms, se, cov (covarianza de los parámetros libres; filas y columnas de los que quedan en una cota en 0),
 // bnd (parámetro en una cota), it (iteraciones) y capped (se llegó al máximo de iteraciones sin converger).
 function lm(res,p0,opt={}){
@@ -239,7 +240,7 @@ function lm(res,p0,opt={}){
       const M=A.map((row,i)=>row.map((v,j)=>i===j?v*(1+lam)+1e-15:v)), fx=p.map(()=>false);
       let dp=solve(M,g);
       for(let q=0;dp&&q<n;q++){
-        const nw=dp.map((d,i)=>!fx[i]&&((p[i]<=lo[i]&&d<0)||(p[i]>=hi[i]&&d>0))); if(!nw.includes(true)) break;
+        const nw=dp.map((d,i)=>!fx[i]&&((p[i]<=lo[i]&&d<0&&g[i]<0)||(p[i]>=hi[i]&&d>0&&g[i]>0))); if(!nw.includes(true)) break;
         nw.forEach((f,i)=>{ if(f){ fx[i]=true; for(let j=0;j<n;j++) M[i][j]=M[j][i]=+(i===j); } });
         dp=solve(M,g.map((v,i)=>fx[i]?0:v));
       }

@@ -146,6 +146,28 @@ test('lm con cotas: Boulton sintético recupera r/B = 1 y Sy/S = 10 partiendo de
   assert.deepEqual(f.bnd,[false,false,false,false]); assert.equal(f.capped,false);
 });
 
+test('lm con cotas: no fija en su cota un parámetro cuyo gradiente apunta hacia dentro (óptimos exactos de mínimos cuadrados acotados)',()=>{
+  // Modelos lineales con el óptimo exacto en racionales (enumeración de caras con sympy; coincide con scipy lsq_linear, BVLS)
+  // y su gradiente dSSE/dp. 1) p1, p2 ≥ 0 desde p = 0: el paso de Newton saca a los dos, pero el gradiente solo a p2; antes se
+  // fijaban ambos y lm paraba (capped = false) en un punto no KKT con SSE = 56.357. 2) El mismo problema reflejado (p1, p2 ≤ 0:
+  // cotas superiores). 3) Cotas de dos lados y arranque en una esquina: antes p2 se quedaba en su cota superior (SSE = 70.615).
+  const cs=[
+    {X:[[1,-2,3],[3,-1,-1],[0,3,-2],[0,-1,1],[2,2,-1]],y:[-5,0,-4,0,4],lo:[-Infinity,0,0],hi:[Infinity,Infinity,Infinity],p0:[0,0,0],
+      p:[63/265,87/265,0],e:14394/265,g:[0,0,3142/265],b:[false,false,true]},
+    {X:[[1,2,-3],[3,1,1],[0,-3,2],[0,1,-1],[2,-2,1]],y:[-5,0,-4,0,4],lo:[-Infinity,-Infinity,-Infinity],hi:[Infinity,0,0],p0:[0,0,0],
+      p:[63/265,-87/265,0],e:14394/265,g:[0,0,-3142/265],b:[false,false,true]},
+    {X:[[3,3,-1],[-2,2,2],[-1,3,3],[-1,2,0],[-1,3,3],[-1,3,0],[3,3,3]],y:[-3,4,-4,-3,2,1,5],lo:[0,0,-1],hi:[2,2,1],p0:[2,0,1],
+      p:[3/17,0,11/17],e:1134/17,g:[0,464/17,0],b:[false,true,false]}];
+  cs.forEach((c,k)=>{
+    const res=p=>c.y.map((v,i)=>v-c.X[i].reduce((a,x,j)=>a+x*p[j],0)), f=C.lm(res,c.p0,{lo:c.lo,hi:c.hi}), r=res(f.p);
+    near(f.sse,c.e,1e-12,`caso ${k+1}: SSE`); assert.deepEqual(f.bnd,c.b,`caso ${k+1}: bnd`); assert.equal(f.capped,false);
+    c.p.forEach((v,j)=>{
+      assert.ok(Math.abs(f.p[j]-v)<1e-8,`caso ${k+1}: p${j} = ${f.p[j]} (exacto ${v})`);
+      const g=-2*c.X.reduce((a,row,i)=>a+row[j]*r[i],0); assert.ok(Math.abs(g-c.g[j])<1e-6,`caso ${k+1}: dSSE/dp${j} = ${g} (exacto ${c.g[j]})`);
+    });
+  });
+});
+
 test('lm: covarianza = s²·(JᵀJ)⁻¹ con J por diferencias centradas, y error estándar de ln S (ejemplo 1, P30)',()=>{
   const d=EX['conf.time'][0].d, o=d.obs[0], Q=d.Q*d.Qu, r=o.r, pts=o.data.map(([t,s])=>({t:t/1440,s}));
   const f=C.fitType('theis',pts,Q/(4*Math.PI*500),r*r*1e-4/(4*500),[],'s',false);
