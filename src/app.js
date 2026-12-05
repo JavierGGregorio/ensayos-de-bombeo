@@ -10,7 +10,16 @@ let st;
 
 /* ---------- Textos y formato ---------- */
 const tr=(k,...a)=>{ const e=I18N[k]; const s=e?(e[LI[st.lang]]??e[0]):k; return s.replace(/\{(\d+)\}/g,(m,i)=>a[+i]!==undefined?a[+i]:m); };
-const num=v=>{ if(typeof v==='number') return v; if(v===null||v===undefined) return NaN; const s=String(v).trim().replace(/\s/g,'').replace(',','.'); if(!s) return NaN; const x=Number(s); return isFinite(x)?x:NaN; };
+// Número con coma o punto decimal; acepta también el signo − (U+2212) y la notación 1,5·10⁻³ que muestra la aplicación, y los
+// separadores de miles inequívocos (1.234,5 · 1,234.5 · 1.234.567). Un único punto o una única coma es decimal (1.440 → 1,44; ver parse).
+const MIL={'.':/^[-+]?[1-9]\d{0,2}(\.\d{3})+$/,',':/^[-+]?[1-9]\d{0,2}(,\d{3})+$/};
+const num=v=>{ if(typeof v==='number') return v; if(v===null||v===undefined) return NaN;
+  let s=String(v).replace(/\s/g,'').replace(/−/g,'-').replace(/·10([⁻⁺]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+)$/,(m,e)=>'e'+[...e].map(c=>'-+0123456789'['⁻⁺⁰¹²³⁴⁵⁶⁷⁸⁹'.indexOf(c)]).join('')); if(!s) return NaN;
+  const c=s.lastIndexOf(','), d=s.lastIndexOf('.'), k=c>d?'.':',', i=Math.max(c,d);
+  if(c>=0&&d>=0) s=MIL[k].test(s.slice(0,i))?s.slice(0,i).split(k).join('')+'.'+s.slice(i+1):'';
+  else if(s.indexOf(',')<c||s.indexOf('.')<d) s=MIL[c>=0?',':'.'].test(s)?s.replace(/[.,]/g,''):'';
+  else s=s.replace(',','.');
+  const x=Number(s); return s&&isFinite(x)?x:NaN; };
 const fmt=(x,d=0)=>isFinite(x)?x.toLocaleString(LOC[st.lang],{minimumFractionDigits:d,maximumFractionDigits:d,useGrouping:false}):'—';
 const sig=(x,n=3)=>{ if(!isFinite(x)) return '—'; if(x===0) return fmt(0,0); const d=Math.max(0,n-1-Math.floor(Math.log10(Math.abs(x)))); return fmt(x,Math.min(d,9)); };
 const SUP={'-':'⁻','0':'⁰','1':'¹','2':'²','3':'³','4':'⁴','5':'⁵','6':'⁶','7':'⁷','8':'⁸','9':'⁹'};
@@ -79,14 +88,34 @@ const tuL=ds=>(TU.find(u=>u[0]===ds.Tu)||TU[1])[1];
 const obsOf=ds=>ds.obs[Math.max(0,Math.min(ds.act||0,ds.obs.length-1))];
 const mst=(h,k)=>{ h.m=h.m||{}; return h.m[k]||(h.m[k]={}); };
 
+/* ---------- Datos pegados ----------
+ * Una fila por línea (fin de línea \n, \r\n o \r). Columnas separadas por tabuladores, punto y coma o espacios; en una línea sin
+ * tabuladores ni punto y coma, la coma separa columnas (CSV) si no hay espacios o si ninguna coma queda entre dos caracteres que no son
+ * espacios ('0.5,1.2,7', '0.5, 1.2'); si no, es decimal ('0,5 1,2 7'; '0,5, 1,2' no se lee). Números según num(). Un número con un solo
+ * separador seguido de tres cifras (1.440, 1,440) se lee con separador de miles solo si otro número de la misma línea muestra el
+ * decimal opuesto: '1.440⇥0,5' → 1440; '1.440⇥0.5' → 1,44.
+ * Las líneas que empiezan con un número y no se pueden leer se anotan en .skip (números de línea) y se avisan con say().
+ * Los últimos textos leídos quedan en memoria (LRU), porque un redibujo pide los mismos datos varias veces: no modificar el resultado.
+ */
+const cols=l=>{ l=String(l).replace(/−/g,'-').trim(); return /,/.test(l)&&!/[\t;]/.test(l)&&(!/\s/.test(l)||!/\S,\S/.test(l))?l.split(/\s*,\s*/):l.split(/[\s;]+/).filter(Boolean); };
+const DEC={',':/^[-+]?(\d*,\d+(e[-+]?\d+)?|[1-9]\d{0,2}(\.\d{3})+,\d*)$/i,'.':/^[-+]?(\d*\.\d+(e[-+]?\d+)?|[1-9]\d{0,2}(,\d{3})+\.\d*)$/i};
+const G3={',':/^[-+]?[1-9]\d{0,2},\d{3}$/,'.':/^[-+]?[1-9]\d{0,2}\.\d{3}$/};
+const hasDec=(tk,k)=>tk.some(t=>DEC[k].test(t)&&!G3[k].test(t));
+const PC=new Map();
 function parse(txt){
-  const out=[]; let i=0;
-  for(const line of String(txt||'').split(/\r?\n/)){
-    let tk=line.trim().split(/[\s;]+/).filter(Boolean);
-    if(tk.length===1&&(tk[0].match(/,/g)||[]).length===1) tk=tk[0].split(',');
-    const v=tk.map(num).filter(x=>isFinite(x));
-    if(tk.length>=2&&isFinite(num(tk[0]))&&isFinite(num(tk[1]))){ out.push({a:num(tk[0]),b:num(tk[1]),c:num(tk[2]),i}); i++; }
-  }
+  txt=String(txt||''); let out=PC.get(txt);
+  if(out){ PC.delete(txt); PC.set(txt,out); return out; }
+  out=[]; out.skip=[]; let i=0; const lines=txt.split(/\r\n?|\n/);
+  lines.forEach((line,n)=>{
+    let tk=cols(line);
+    if(tk.some(t=>G3['.'].test(t)||G3[','].test(t))){ const k=hasDec(tk,',')&&!hasDec(tk,'.')?'.':hasDec(tk,'.')&&!hasDec(tk,',')?',':''; if(k) tk=tk.map(t=>G3[k].test(t)?t.replace(k,''):t); }
+    const a=num(tk[0]), b=num(tk[1]);
+    if(tk.length>=2&&isFinite(a)&&isFinite(b)){ out.push({a,b,c:num(tk[2]),i}); i++; }
+    else if(/^\s*["']?[-+−]?[.,]?\d/.test(line)) out.skip.push(n+1);
+  });
+  if(PC.size>=8) PC.delete(PC.keys().next().value);
+  PC.set(txt,out);
+  if(out.skip.length) say(tr('msg.skip',out.skip.length,out.skip[0],lines[out.skip[0]-1].trim().replace(/\s+/g,' ').slice(0,40)));
   return out;
 }
 function tpts(ds,o,corr){
