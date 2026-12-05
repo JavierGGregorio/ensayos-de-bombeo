@@ -118,9 +118,10 @@ function parse(txt){
   if(out.skip.length) say(tr('msg.skip',out.skip.length,out.skip[0],lines[out.skip[0]-1].trim().replace(/\s+/g,' ').slice(0,40)));
   return out;
 }
+// Con la corrección de Jacob (corr y D > 0) se omiten los puntos con s ≥ D, que no tienen sentido físico (ver Core.corrLibre)
 function tpts(ds,o,corr){
-  const D=num(ds.D), off=new Set(o.off||[]), f=tf(ds);
-  return parse(o.txt).map(p=>{ let s=p.b; if(corr&&D>0) s=Core.corrLibre(s,D); return {t:p.a,s,raw:p.b,i:p.i,on:!off.has(p.i),td:p.a/f}; }).filter(p=>p.t>0);
+  const D=corr?num(ds.D):NaN, off=new Set(o.off||[]), f=tf(ds);
+  return parse(o.txt).map(p=>({t:p.a,s:D>0?Core.corrLibre(p.b,D):p.b,raw:p.b,i:p.i,on:!off.has(p.i),td:p.a/f})).filter(p=>p.t>0&&!isNaN(p.s));
 }
 const inR=(v,rg)=>!rg||(v>=rg[0]*0.99999&&v<=rg[1]*1.00001);
 function toggle(h,i){ const s=new Set(h.off||[]); s.has(i)?s.delete(i):s.add(i); h.off=[...s]; }
