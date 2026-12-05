@@ -28,7 +28,7 @@ También funciona sin conexión: es un único archivo `index.html` que se abre e
 | Superposición y bordes | Simulador de superposición con pozos imagen (borde de recarga o barrera) | transitorio | pozos y puntos de control |
 | | Distancia al pozo imagen desde un ensayo | transitorio | tiempo–descenso |
 
-En los métodos de tiempo–descenso se grafica además la **derivada logarítmica** ds/d ln t (en gris), útil para reconocer el flujo radial, el goteo, el drenaje diferido o el efecto de un borde.
+En los métodos de tiempo–descenso, salvo el escalonado, se grafica además la **derivada logarítmica** ds/d ln t (en gris; en Boulton, en la vista **Datos de campo**), útil para reconocer el flujo radial, el goteo, el drenaje diferido o el efecto de un borde.
 
 ![Theis en los ejes del ensayo, con la derivada logarítmica en gris](docs/theis-datos.png)
 
@@ -46,17 +46,21 @@ Los resultados se verificaron contra valores tabulados de las funciones, contra 
 
 1. Abrir `index.html` en el navegador.
 2. Elegir el grupo (confinado, semiconfinado, libre, recuperación, escalonado, superposición y bordes) y el método.
-3. Cargar el caudal, la distancia del piezómetro y los datos. Se pueden pegar dos columnas desde Excel, con coma o punto decimal.
-4. Ajustar: arrastrar los datos sobre el ábaco o usar **Ajuste automático**. En Walton y Boulton, los deslizadores eligen la curva de la familia. Tocando un punto se lo excluye; las barras azules marcan el tramo usado.
+3. Cargar el caudal, la distancia del piezómetro y los datos. Se pueden pegar dos columnas desde Excel o desde un archivo CSV, separadas por tabulación, punto y coma, coma o espacios, con coma o punto decimal, separador de miles cuando no es ambiguo (1.234,5 o 1,234.5) y potencias como 1,5·10⁻³. Las líneas de encabezado o de comentario (#) se ignoran; si una línea de datos no se puede leer, o si un separador se leyó como miles en unas líneas y como decimal en otras, un aviso indica la primera línea afectada.
+4. Ajustar: arrastrar los datos sobre el ábaco o usar **Ajuste automático**. En Walton y Boulton, los deslizadores eligen la curva de la familia (r/L; r/B y Sy/S). Tocando un punto se lo excluye; las barras azules marcan el tramo usado. En el ábaco de Boulton los datos no se arrastran: la curva se mueve en la vista **Datos de campo** o con el ajuste automático.
 5. Exportar: **Lámina PDF para informe** (ábaco con el resultado, datos de campo, resultados, cálculo y tabla de datos), PNG o SVG del gráfico, o copiar los resultados.
 
-En la recuperación de Theis, un selector junto al gráfico elige entre la recta forzada por (0, 0), que es la condición teórica cuando S′ = S (s′ = 0 para t/t′ = 1), y la recta libre, que además da la relación S′/S. El cálculo muestra la transmisividad con las dos variantes.
+El **ajuste automático** (Levenberg-Marquardt; en las curvas tipo y en De Glee, con residuos en s o en log s según las opciones) avisa si un parámetro queda en el límite del ábaco o en su cota, o si no converge. Si cambia la selección (puntos excluidos, barras del tramo, espesor D u opciones), un ajuste automático se rehace solo; un ajuste manual se conserva. En Theis, Walton y Boulton da además el error estándar de T y S, que el resultado muestra con ±, y en Walton y Boulton un intervalo aproximado de L y c, o de Sy y B, salvo que sean muy inciertos. En Boulton, y en Walton cuando hace falta, prueba varios puntos de partida, porque el objetivo puede tener mínimos locales. Con series largas (registradores) las curvas tipo se ajustan a una submuestra de hasta 300 puntos repartidos en log t; el RMS y los puntos usados son los de toda la selección. En los métodos con descensos corregidos se avisa si el descenso máximo alcanza el espesor saturado inicial D, y en Thiem-Dupuit no se usan los puntos con s ≥ H₀. Los valores que no se pueden calcular o que los datos no determinan se muestran como «—».
+
+En la recuperación de Theis, un selector junto al gráfico elige entre la recta forzada por (0, 0), que es la condición teórica cuando S′ = S (s′ = 0 para t/t′ = 1), y la recta libre, que además da la relación S′/S. El cálculo muestra la transmisividad con las dos variantes. El R² que se muestra es el centrado (1 − RSS/TSS), también con la recta por (0, 0).
 
 Cada cálculo muestra primero la **aplicación a los datos** y debajo el bloque **Método y ecuaciones**, que explica el método, enumera sus hipótesis y muestra las ecuaciones que usa: la solución, la función de pozo, las aproximaciones y sus condiciones de validez, los despejes de los parámetros y, donde se grafica, la derivada. En los métodos que usan una recta (Cooper-Jacob, Thiem, Jacob distancia-descenso, Hantush-Jacob, Thiem-Dupuit, recuperación, Hantush-Bierschenk y pozo imagen) incluye el cambio de variable, la recta Y = a + b·X, lo que valen sus coeficientes y cómo se despejan los parámetros; en la aplicación a los datos aparece la recta ajustada con a, b y R². El bloque se puede plegar.
 
 ![Aplicación a los datos y método y ecuaciones de Cooper-Jacob](docs/ecuaciones.png)
 
-En el ensayo escalonado se puede ampliar el gráfico: arrastrando un rectángulo sobre la zona, con los botones **+** y **−** o con Ctrl + rueda. Ya ampliado, la **mano** desplaza el gráfico; el botón del rectángulo vuelve a ese modo para ampliar otra zona. Doble clic o **Ver todo** vuelve al gráfico completo.
+En el ensayo escalonado (Hantush-Bierschenk) cada escalón se extrapola con la curva de superposición de Jacob de los incrementos de caudal hasta ese escalón, s = a + b·X con X = Σ (ΔQᵢ/Qₙ)·log(t − tᵢ) (Hantush, 1964), ajustada a sus lecturas desde el tiempo que se elige en **Extrapolar desde t del escalón**; en el primer escalón es una recta semilogarítmica. Los incrementos Δs se leen a un mismo Δt del inicio de cada escalón, y B, el descenso a Q de diseño y la eficiencia corresponden a t = Δt. Si el exponente P de Rorabaugh no queda determinado, se muestra «—».
+
+El gráfico del escalonado se puede ampliar: arrastrando un rectángulo sobre la zona, con los botones **+** y **−** o con Ctrl + rueda. Ya ampliado, la **mano** desplaza el gráfico; el botón del rectángulo vuelve a ese modo para ampliar otra zona. Doble clic o **Ver todo** vuelve al gráfico completo.
 
 ![Ensayo escalonado ampliado, con la mano activa](docs/escalonado.png)
 
@@ -64,7 +68,9 @@ Los proyectos se guardan y se abren como archivos `.json`. Cada grupo trae ejemp
 
 ### Vista de ábaco
 
-En Theis, Walton, Boulton y De Glee el resultado se muestra sobre el ábaco completo, con toda la familia de curvas rotulada y los datos superpuestos en la posición del ajuste. Los ejes reales del ensayo (t y s) quedan arriba y a la derecha. El botón **Datos de campo** muestra la misma solución en los ejes del ensayo.
+En Theis, Walton, Boulton y De Glee el resultado se muestra sobre el ábaco completo, con toda la familia de curvas rotulada y los datos superpuestos en la posición del ajuste. En Theis y Walton los ejes reales del ensayo (t y s) quedan arriba y a la derecha; en De Glee, r y s. El botón **Datos de campo** muestra la misma solución en los ejes del ensayo.
+
+En el ábaco de Boulton los datos tempranos (●) van sobre las curvas A, con la escala 1/uA de arriba, y los tardíos (○) sobre las curvas B, con la escala 1/uB de abajo. Las curvas finas son las A y B clásicas, que suponen Sy ≫ S; la curva resaltada es la solución completa de Boulton con el r/B y el Sy/S del ajuste, partida en un tramo A y otro B como los datos. En este ábaco no se arrastran los datos ni se dibuja la derivada; para eso está la vista **Datos de campo**.
 
 ![Ábaco de Boulton](docs/abaco-boulton.png)
 
