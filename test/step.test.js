@@ -75,6 +75,18 @@ test('escalonado: superposición exacta con datos de Jacob, escalones desiguales
   r.steps.forEach((o,n)=>{ if(n) near(o.ds,(Qs[n]-Qs[n-1])*B60+Cw*(Qs[n]**2-Qs[n-1]**2),1e-9,'Δs'+(n+1)); });
 });
 
+test('escalonado: Δt igual a la duración con tiempos en horas (redondeo binario en los límites)',()=>{
+  // 3,6 − 2,4 = 1,1999… en coma flotante: la última lectura del escalón quedaba fuera de Δt = 1,2 h ("no abarcan Δt");
+  // datos de Jacob exactos con lecturas tipeadas con 4 decimales ⇒ B(Δt) = a + b·log10 Δt y C exactos
+  const a=1e-3, b=7e-4, Cw=1.5e-7, Qs=[1306,1693,2423,3261,4094,5019];
+  for(const dur of [0.3,0.7,1.2]){
+    const data=[]; Qs.forEach((Q,n)=>{ for(let j=1;j<=12;j++){ const t=+(n*dur+j*dur/12).toFixed(4); let s=Cw*Q*Q; for(let i=0;i<=n;i++) s+=(Qs[i]-(i?Qs[i-1]:0))*(a+b*Math.log10(t-i*dur)); data.push({t,s}); } });
+    const r=C.stepTest(data,Qs.map((Q,n)=>({t0:n*dur,Q})),dur,dur/3);
+    assert.equal(r.ok,true,`escalones de ${dur} h: ${JSON.stringify(r.bad)}`);
+    near(r.B,a+b*Math.log10(dur),1e-9,`B (${dur} h)`); near(r.C,Cw,1e-7,`C (${dur} h)`);
+  }
+});
+
 test('escalonado: ejemplo 12 (Clark 1977; tabla 14.1 de Kruseman y De Ridder)',()=>{
   // Referencias de una implementación independiente (numpy) del mismo procedimiento con la curva de superposición;
   // con la recta en log t eran Δs3..6 = 2,589 3,207 3,548 4,142, B = 3,0367·10⁻³, C = 1,4996·10⁻⁷, R² = 0,9922

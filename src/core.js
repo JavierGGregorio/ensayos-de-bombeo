@@ -241,13 +241,14 @@ function stepTest(data,steps,dt,tfit){
   // s = a_n + b_n·X_n(t), X_n = Σ_{i≤n} (ΔQ_i/Q_n)·log10(t − t_i); en el primer escalón X_1 = log10 t (recta semilogarítmica)
   const X=(n,t)=>steps.slice(0,n+1).reduce((a,s,i)=>a+(s.Q-(i?steps[i-1].Q:0))*Math.log10(t-s.t0),0)/steps[n].Q;
   steps.forEach((st,n)=>{
-    const t0=st.t0, t1=n+1<steps.length?steps[n+1].t0:Infinity;
-    const own=data.filter(p=>p.t>t0&&p.t<=t1).map(p=>({t:p.t-t0,s:p.s,ta:p.t})).sort((a,b)=>a.t-b.t);
-    const late=own.filter(p=>p.t>=tfit);
+    // tolerancia e para tiempos en h o d: 3,6 − 2,4 = 1,1999… cuenta como Δt = 1,2 y la lectura en t1 queda en su escalón
+    const t0=st.t0, t1=n+1<steps.length?steps[n+1].t0:Infinity, e=1e-9*Math.abs(dt)||0;
+    const own=data.filter(p=>p.t>t0+e&&p.t<=t1+e).map(p=>({t:p.t-t0,s:p.s,ta:p.t})).sort((a,b)=>a.t-b.t);
+    const late=own.filter(p=>p.t>=tfit-e);
     const lf=late.length>=2?linfit(late.map(p=>X(n,p.ta)),late.map(p=>p.s)):null, line=lf&&isFinite(lf.a)&&isFinite(lf.b)?lf:null;
     if(line) line.at=t=>line.a+line.b*X(n,t);
     // dt tiene que caer dentro de las lecturas del escalón (no se extrapola)
-    const sObs=own.length&&dt>=own[0].t&&dt<=own[own.length-1].t?interpLog(own,dt):NaN;
+    const sObs=own.length&&dt>=own[0].t-e&&dt<=own[own.length-1].t+e?interpLog(own,dt):NaN;
     // sin la curva del escalón anterior no hay incremento: nunca se suma el descenso total
     const sPrev=n?(out[n-1].line?out[n-1].line.at(t0+dt):NaN):0, ds=sObs-sPrev;
     if(!bad&&!isFinite(ds)) bad=n&&!out[n-1].line?{n,why:'line'}:{n:n+1,why:own.length?'dt':'none'};
