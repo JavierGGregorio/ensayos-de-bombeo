@@ -320,8 +320,11 @@ function initType(type,P,sh){
 // grilla de initType con la forma actual; en Boulton, cuyo objetivo tiene mínimos locales en el interior y junto a las cotas, también
 // con cada forma de BGRID (r/B = 0,01 lleva a datos sin drenaje diferido, con r/B y Sy/S en sus cotas mínimas); en Walton, si se llega
 // al tope o r/L queda en (o junto a) 3, con r/L ∈ {0,01; 0,3; 1; 2; 3}. Al rehacer en silencio un ajuste automático de forma libre
-// (cambiaron los puntos, el tramo o D), la grilla de Boulton se omite si el ajuste desde el anterior queda en su mismo estado (interior
-// o en las mismas cotas, sin tope): sigue ese mínimo, y un toque o una barra no recorre las doce formas. Gana el menor objetivo del
+// (cambiaron los puntos, el tramo o D), la grilla de Boulton se omite solo si el anterior y el rehecho desde él quedan en el interior,
+// sin tope y con la forma bien determinada (errores estándar de ln Sy y ln B de hasta 1, como en res), y la selección no creció: sigue
+// ese mínimo, y un toque o una barra no recorre las doce formas. Si no (una cota, la forma mal determinada, una barra hacia afuera o
+// puntos que vuelven) la recorre: siguiendo el mínimo de una selección más corta, al volver la barra el ajuste podía quedar en uno
+// equivocado (S de 70 a 90 veces menor, con un aviso que culpaba a los datos). Gana el menor objetivo del
 // modo de residuos activo (s o log s); ante un empate queda el primero (así, rehacer un ajuste que ya corresponde a la selección lo
 // deja prácticamente igual). Series largas (registradores): se ajusta una submuestra de a lo sumo NSUB puntos repartidos en log t,
 // los arranques se exploran con NEXP de ellos y el mejor se refina con los NSUB; el RMS y los puntos usados se informan con toda la
@@ -351,7 +354,8 @@ function fitTypeNow(ds,o,m,silent){
   let best=m.A>0&&m.B>0&&isFinite(m.A*m.B)?fit(pts,m.A,m.B,m.sh,null):null, e=ex===pts?best:null;
   const from=sh=>{ const g=initType(type,ex,sh); if(g) e=fit(ex,g.A,g.B,sh,e); };
   from(m.sh);
-  if(!fix&&type==='boulton'&&!(pv!==null&&best&&!best.capped&&sb(best)===pv)) BGRID.forEach(sh=>from(sh));
+  const sq=(V,g)=>Math.sqrt(Math.max(0,g.reduce((a,x,i)=>a+x*g.reduce((b,y,j)=>b+y*V[i][j],0),0))), poor=c=>!c.cov||c.cov.length!==4||sq(c.cov,[-1,1,0,1])>1||sq(c.cov,[0,0,-1,0])>1;
+  if(!fix&&type==='boulton'&&!(pv!==null&&!/1/.test(pv)&&best&&!best.capped&&sb(best)===pv&&P.length<=m.nsel&&!poor(best))) BGRID.forEach(sh=>from(sh));
   if(!fix&&type==='walton'&&e&&(e.capped||atB(type,e.sh,0,0.01)>0)) for(const a of [0.01,0.3,1,2,3]) from([a]);
   best=ex===pts?e:e?fit(pts,e.A,e.B,e.sh,best):best;
   if(!best) return false;

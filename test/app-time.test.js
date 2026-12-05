@@ -401,20 +401,22 @@ test('intervalo aproximado solo con errores moderados; si no, aviso de forma mal
   m.rg=[m.rg[0],1e9]; A.ensureType(ds,ob); const l=k.res().calcT.find(l=>l.startsWith('Intervalo aproximado')); assert.ok(l&&!/—|\d{7}/.test(l),l);
 });
 
-test('Boulton: rehacer un ajuste que sigue en el mismo estado no recorre la grilla',()=>{
-  // datos de Theis: el ajuste queda en r/B = 0,001 y Sy/S = 1; al excluir un punto se rehace desde él con dos ajustes (antes recorría
-  // la grilla en cada toque: de 0,3 a 0,75 s) y da lo mismo que un ajuste nuevo de la misma selección, que sí la recorre
+test('Boulton: rehacer un ajuste interior bien determinado no recorre la grilla; en una cota o si la selección crece, sí',()=>{
+  // datos de Theis: el ajuste queda en r/B = 0,001 y Sy/S = 1 (en las cotas); al excluir un punto se rehace con la grilla (siguiendo el
+  // mínimo anterior, una selección que vuelve a crecer podía quedar en uno equivocado) y da lo mismo que un ajuste nuevo de la misma selección
   const {ds,ob}=syn('boulton',theisB(5),20,{res:'s'}); let m;
   assert.ok(fitsA(()=>{ m=A.ensureType(ds,ob); })>=13,'primer ajuste con la grilla');
-  ob.off=[7]; assert.ok(fitsA(()=>A.ensureType(ds,ob))<=3,'rehecho desde el anterior');
+  ob.off=[7]; assert.ok(fitsA(()=>A.ensureType(ds,ob))>=13,'rehecho en las cotas: con la grilla');
   const q=TS(ds,ob,m); assert.equal(m.key,A.ensureType(ds,ob)&&m.key); ob.m={}; const n=fitsA(()=>A.ensureType(ds,ob)), q2=TS(ds,ob,ob.m.boulton);
   assert.ok(n>=13); rel(q.T,q2.T,1e-5,'T'); rel(q.S,q2.S,1e-5,'S');
   // otro modo de residuos es otra función objetivo: el ajuste se rehace con la grilla
   A.st().opt.res='log'; assert.ok(fitsA(()=>A.ensureType(ds,ob))>=13,'cambio de modo de residuos'); A.st().opt.res='s';
-  // un ajuste interior también se sigue: datos exactos de Boulton con un dato un 10 % alto, que al excluirlo da la forma verdadera
+  // un ajuste interior bien determinado se sigue, sin la grilla (que costaba de 0,3 a 0,75 s por toque): datos exactos de Boulton con un
+  // dato un 10 % alto, que al excluirlo da la forma verdadera; si el punto vuelve (la selección crece) se recorre la grilla
   const T=300,S=2e-3,r=25,B=r*r*S/(4*T),Aw=800/(4*Math.PI*T), P=Array.from({length:26},(_,i)=>{ const t=B*10**(-1+5*i/25); return {t,s:Aw*C.Wb(B/t,0.6,30)*(i===18?1.1:1)}; });
   const z=syn('boulton',P,r,{res:'s'}); m=A.ensureType(z.ds,z.ob); assert.ok(Math.abs(m.sh[1]/30-1)>0.01);
   z.ob.off=[18]; assert.ok(fitsA(()=>A.ensureType(z.ds,z.ob))<=3); rel(m.B,B,1e-5,'B'); rel(m.sh[0],0.6,1e-5,'r/B'); rel(m.sh[1],30,1e-5,'Sy/S');
+  z.ob.off=[]; assert.ok(fitsA(()=>A.ensureType(z.ds,z.ob))>=13,'la selección creció');
 });
 
 test('métodos corregidos: s′ y Δs′ también en el punto de ajuste, la recta y la derivada; S y su error con el mismo formato',()=>{

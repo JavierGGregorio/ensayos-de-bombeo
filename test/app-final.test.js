@@ -218,3 +218,20 @@ test('presentación: valores con ≥/≤ largos en letra chica y título corto d
   const k=A.method('theis'), ds=A.example(0); ds.obs.forEach(o=>o.m={}); assert.match(k.draw(360,560).svg,/rotate\(-90\)" text-anchor="middle">Descenso s \(m\)</);
   s.opt.view='abaco';
 });
+
+test('Boulton: el ajuste rehecho tras mover el tramo y volver no queda en un mínimo equivocado (es el de un ajuste nuevo)',()=>{
+  // serie mb5 del estudio de W2 (T = 2036 m²/d, S = 2,13·10⁻⁴, r/B = 0,402, Sy/S = 139,5; t en d, residuos en log s): dos toques, la barra
+  // izquierda a 0,00479 d, la derecha a 0,422 d y la izquierda de vuelta a 0,000798 d. Antes el ajuste seguía el mínimo de la selección
+  // corta (Sy/S grande) y terminaba en Sy/S = 9807 y S = 2,99·10⁻⁶, con un objetivo 10 veces el de un ajuste nuevo de la misma selección
+  // (T = 2021 m²/d, S = 2,11·10⁻⁴, Sy/S = 143,8)
+  const t=[0.0007988357961737128,0.0012500797231883775,0.00195622094279174,0.0030612450598403425,0.004790471828311556,0.007496498937279961,0.01173109838252549,0.018357725441154507,
+    0.02872758137250063,0.044955129880281296,0.07034924647320014,0.11008791416077866,0.1722740391951163,0.2695876727871917,0.42187153478476197,0.6601770400760933];
+  const d=[0.009182096725363163,0.009329980006935044,0.009426772219726856,0.009512943283837451,0.009630410570419554,0.009788764360284035,0.010078851841950844,0.010427654832389291,
+    0.011010481459960789,0.011859600449101624,0.01295649337281164,0.014380055392582077,0.016038862320335443,0.017767604805882603,0.0197210028385402,0.021481155272443403];
+  const s=A.st(); s.lang='es'; Object.assign(s.opt,{res:'log',fix:false,view:'data'}); A.method('boulton'); const ds=A.example(0), Q=107.48469304945868, r=24.519603146528834;
+  Object.assign(ds,{Q:String(Q),Qu:'1',Tu:'1',D:'',Dp:'',act:0}); ds.obs=[{name:'P',r:String(r),txt:t.map((x,i)=>x+'\t'+d[i]).join('\n'),off:[],m:{}}]; const ob=ds.obs[0];
+  let m=A.ensureType(ds,ob);
+  for(const f of [()=>{ ob.off=[6]; },()=>{ ob.off=[6,15]; },()=>{ m.rg[0]=0.004785681356483244; },()=>{ m.rg[1]=0.4222934063195467; },()=>{ m.rg[0]=0.0007980369603775391; }]){ f(); m=A.ensureType(ds,ob); }
+  const T=Q/(4*Math.PI*m.A), S=4*T*m.B/r**2; rel(T,2021,0.002,'T'); rel(S,2.11e-4,0.01,'S'); rel(m.sh[1],143.8,0.01,'Sy/S');
+  const m2={rg:m.rg.slice(),sh:[0.2,100]}; A.fitTypeNow(ds,ob,m2,true); rel(m.B,m2.B,1e-4,'B como un ajuste nuevo'); rel(m.sh[1],m2.sh[1],1e-3,'Sy/S como un ajuste nuevo');
+});
