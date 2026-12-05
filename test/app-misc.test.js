@@ -87,3 +87,23 @@ test('pozo imagen: el aviso de que ningún tramo sirve sugiere un límite de u m
   assert.match(t,/ningún tramo .* El límite de u ya es el mayor de las opciones: tome T, S y r′ como aproximados\.$/); assert.ok(!t.includes('límite de u mayor'),t);
   assert.match(k.opts(),/<option value="0\.1" selected>/,'la lista de opciones es la misma'); s.opt.ulim='0.01';
 });
+
+/* ---------- Ensayo escalonado ---------- */
+
+test('escalonado: con B ≤ 0 un aviso explica por qué no hay eficiencia; las lecturas excluidas no entran',()=>{
+  // superposición exacta de Jacob, s = Σ ΔQᵢ·(a + b·log10(t − tᵢ)) + C·Q² con a = −2e-3, b = 3e-4 y C = 1e-6 (t en min, Q en m³/d):
+  // Hantush-Bierschenk da sw/Q = (a + b·log10 Δt) + C·Q, o sea B = a + 2b = −1,4e-3 d/m² con Δt = 100 min
+  const s=A.st(); s.lang='es'; const k=A.method('hb'), ds=A.example(0), Qs=[1000,2000,3000,4000], rows=[];
+  Qs.forEach((Q,n)=>{ for(let r=1;r<=120;r++){ const t=n*120+r; let v=1e-6*Q*Q; for(let i=0;i<=n;i++) v+=(Qs[i]-(i?Qs[i-1]:0))*(-2e-3+3e-4*Math.log10(t-i*120)); rows.push(t+'\t'+v.toFixed(7)); } });
+  Object.assign(ds,{Qu:'1',Tu:'1440',Qs:Qs.join('\n'),dur:'120',dt:'100',tfit:'30',txt:rows.join('\n'),Qdes:'3000',off:[]});
+  const c=A.stepCalc(ds); near(c.B,-1.4e-3,1e-6,'B'); near(c.C,1e-6,1e-6,'C');
+  const r=k.res(), msg='B ≤ 0: la pérdida lineal (del acuífero y del pozo) no puede ser nula ni negativa; revise los caudales y los descensos de los primeros escalones. No se calcula la eficiencia.';
+  assert.equal(r.cells.find(x=>x[0].startsWith('Eficiencia'))[1],'—');
+  assert.ok(r.calcT.includes(msg)&&r.calc.includes(msg),'aviso de B ≤ 0 (antes la eficiencia salía «—» sin explicación)'); assert.ok(!r.calcT.some(t=>t.startsWith('C ≤ 0')),'sin el aviso de C ≤ 0');
+  s.lang='en'; assert.ok(k.res().calcT.some(t=>t.startsWith('B ≤ 0: the linear loss')),'en inglés'); s.lang='es';
+  // lecturas excluidas: sin las del escalón 2 desde t = 30 min (salvo una) no se puede extrapolar ese escalón
+  ds.off=A.parse(ds.txt).filter(p=>p.a>=150&&p.a<240).map(p=>p.i); const c2=A.stepCalc(ds);
+  assert.equal(c2.P.filter(p=>!p.on).length,90); assert.equal(c2.ok,false); assert.match(c2.err,/escalón 2 necesita al menos 2 lecturas/);
+  // ejemplo 12 (B > 0): sin el aviso
+  A.example(0); assert.ok(!k.res().calcT.some(t=>t.startsWith('B ≤ 0')));
+});

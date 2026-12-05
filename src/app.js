@@ -874,7 +874,7 @@ K.reccurve={
 // Ensayo escalonado: Hantush-Bierschenk y Rorabaugh
 function stepCalc(ds){
   const Qs=String(ds.Qs||'').split(/[\s;\n]+/).map(num).filter(x=>x>0), qu=num(ds.Qu), dur=num(ds.dur), dt=num(ds.dt), tfit=Math.max(0,num(ds.tfit)||0);
-  const off=ds.off||[], P=parse(ds.txt).filter(p=>p.a>0).map(p=>({t:p.a,s:p.b,i:p.i,on:!off.includes(p.i)}));
+  const off=new Set(ds.off||[]), P=parse(ds.txt).filter(p=>p.a>0).map(p=>({t:p.a,s:p.b,i:p.i,on:!off.has(p.i)}));
   if(Qs.length<2||!(dur>0)||!(dt>0)||P.length<4) return null;
   const steps=Qs.map((Q,n)=>({t0:n*dur,Q:Q*qu})), tu=tuL(ds);
   const r=Core.stepTest(P.filter(p=>p.on),steps,dt,tfit), b=r.bad;
@@ -931,13 +931,14 @@ K.step={
   res(){
     const ds=DS(), c=stepCalc(ds); if(!c) return null;
     if(!c.ok) return {cells:[],lines:[],calc:`<h2>${esc(tr('k.t.step'))}</h2><p class="msg">${esc(c.err)}</p>`,calcT:[c.err]};
-    // B, el descenso y la eficiencia valen para t = Δt; con C ≤ 0 no hay pérdidas no lineales: ni eficiencia ni Rorabaugh
+    // B, el descenso y la eficiencia valen para t = Δt; con C ≤ 0 no hay pérdidas no lineales: ni eficiencia ni Rorabaugh; con B ≤ 0 (sin sentido
+    // físico) tampoco hay eficiencia, y k.step6b lo explica
     const Qd_=num(ds.Qdes)*c.qu, sw=c.B*Qd_+c.C*Qd_*Qd_, E=c.B*Qd_/sw, tu=tuL(ds), at=`(t = ${sig(c.dt,3)} ${tu})`, ef=c.B>0&&c.C>0, rok=!!(c.ro&&c.ro.ok);
     const cells=[[`${tr('r.Bs')} ${at}`,`${sci(c.B,3)} <small>d/m²</small>`],[tr('r.Cs'),`${sci(c.C,3)} <small>d²/m⁵</small>`]];
     const lines=[[tr('r.Bs'),`${sci(c.B,3)} d/m² ${at}`],[tr('r.Cs'),sci(c.C,3)+' d²/m⁵']];
     if(c.steps.length>=3){ cells.push([tr('r.P'),rok?fmt(c.ro.P,2):'—']); if(rok) lines.push(['Rorabaugh B, C, P',`${sci(c.ro.B,3)} · ${sci(c.ro.C,3)} · ${fmt(c.ro.P,2)}`]); }
     if(Qd_>0){ cells.push([`${tr('r.sw')} ${at}`,`${fmt(sw,2)} <small>m</small>`],[`${tr('r.E')} ${at}`,ef?`${fmt(E*100,0)} <small>%</small>`:'—']); lines.push([tr('r.sw'),`${fmt(sw,2)} m ${at}`],[tr('r.E'),ef?`${fmt(E*100,0)} % ${at}`:'—']); }
-    const warn=[...(c.C>0?[]:[tr('k.step6')]),...(c.C>0&&c.steps.length>=3&&!rok?[tr('k.step7')]:[])], qeq=`sw = ${sci(c.B,3)}·Q ${c.C<0?'−':'+'} ${sci(Math.abs(c.C),3)}·Q²`;
+    const warn=[...(c.B>0?[]:[tr('k.step6b')]),...(c.C>0?[]:[tr('k.step6')]),...(c.C>0&&c.steps.length>=3&&!rok?[tr('k.step7')]:[])], qeq=`sw = ${sci(c.B,3)}·Q ${c.C<0?'−':'+'} ${sci(Math.abs(c.C),3)}·Q²`;
     const qlab=(QU.find(u=>u[0]===ds.Qu)||QU[2])[1];
     let h=`<h2>${esc(tr('k.t.step'))}</h2><p>${esc(tr('k.step1',sig(c.dt,3),tu,sig(c.tfit,3)))}</p>`;
     h+=`<div class="scroll"><table><thead><tr><th>${esc(tr('tab.step'))}</th><th>Q (${qlab})</th><th>Δs (m)</th><th>sw (m)</th><th>sw/Q (d/m²)</th><th>${esc(tr('tab.eff'))}</th></tr></thead><tbody>${c.steps.map(o=>`<tr><td>${o.n}</td><td>${sig(o.Q/c.qu,4)}</td><td>${fmt(o.ds,2)}</td><td>${fmt(o.sw,2)}</td><td>${sci(o.swQ,3)}</td><td>${ef?fmt(100*c.B*o.Q/(c.B*o.Q+c.C*o.Q*o.Q),0)+' %':'—'}</td></tr>`).join('')}</tbody></table></div>`;
