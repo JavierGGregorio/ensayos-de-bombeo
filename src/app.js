@@ -24,7 +24,8 @@ const fmt=(x,d=0)=>isFinite(x)?x.toLocaleString(LOC[st.lang],{minimumFractionDig
 const sig=(x,n=3)=>{ if(!isFinite(x)) return '—'; if(x===0) return fmt(0,0); const d=Math.max(0,n-1-Math.floor(Math.log10(Math.abs(x)))); return fmt(x,Math.min(d,9)); };
 const SUP={'-':'⁻','0':'⁰','1':'¹','2':'²','3':'³','4':'⁴','5':'⁵','6':'⁶','7':'⁷','8':'⁸','9':'⁹'};
 const sup=k=>String(k).split('').map(c=>SUP[c]).join('');
-const sci=(x,n=3)=>{ if(!isFinite(x)) return '—'; if(x===0) return '0'; const e=Math.floor(Math.log10(Math.abs(x))); if(e>=-2&&e<4) return sig(x,n); return fmt(x/10**e,n-1)+'·10'+sup(e); };
+// el exponente sube si la mantisa redondeada llega a 10: 9,9999·10⁻⁵ → 1,00·10⁻⁴ (no 10,00·10⁻⁵) y 0,0099999 → 0,0100 (como sig, con ese exponente)
+const sci=(x,n=3)=>{ if(!isFinite(x)) return '—'; if(x===0) return '0'; let e=Math.floor(Math.log10(Math.abs(x))); if(Math.abs(+(x/10**e).toFixed(n-1))>=10) e++; if(e>=-2&&e<4) return fmt(x,Math.min(Math.max(0,n-1-e),9)); return fmt(x/10**e,n-1)+'·10'+sup(e); };
 const cl=x=>isFinite(x)?(+(+x).toPrecision(4)).toLocaleString(LOC[st.lang],{useGrouping:false,maximumFractionDigits:8}):'—';
 const nfmt=v=>{ const s=String(+(+v).toPrecision(10)); return st.lang==='en'?s:s.replace('.',','); };
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
