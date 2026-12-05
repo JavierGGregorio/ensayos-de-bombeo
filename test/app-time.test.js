@@ -91,13 +91,15 @@ test('Walton sin goteo: r/L en la cota inferior, aviso y L y c como cotas',()=>{
 });
 
 test('Boulton sin drenaje diferido: aviso de forma en la cota del ábaco',()=>{
-  // datos de Theis: Sy/S termina en 1 y el ajuste no determina Sy ni B
+  // datos de Theis: Sy/S termina en 1 y el ajuste no determina Sy ni B; T y S sí (antes, sin un arranque con r/B chico, T = 447 m²/d
+  // con r/B = 0,07 y un RMS de 13 mm)
   const T=500,S=1e-3,r=20,B=r*r*S/(4*T),Aw=1000/(4*Math.PI*T);
   const P=Array.from({length:30},(_,i)=>{ const t=B*10**(-0.5+5.5*i/29); return {t,s:Aw*C.W(B/t)}; });
   const {k,ds,ob}=syn('boulton',P,r,{res:'s'}), m=A.ensureType(ds,ob), r0=k.res();
   assert.ok(m.bnd[3]&&m.sh[1]<1.0001,`Sy/S = ${m.sh[1]}`);
   assert.ok(r0.calc.includes('Sy/S quedó en el límite del ábaco (1)')&&r0.lines.find(l=>l[0].startsWith('Rendimiento'))[1].startsWith('≤ '));
   assert.ok(!r0.calc.includes('Intervalo aproximado'));
+  const q=TS(ds,ob,m), e=r0.lines.find(l=>l[0]==='Error RMS')[1]; rel(q.T,T,0.01,'T'); rel(q.S,S,0.02,'S'); assert.ok(parseFloat(e.replace(',','.'))<1,e);
 });
 
 test('aviso de tope de iteraciones y ajuste manual',()=>{
@@ -344,4 +346,87 @@ test('caudal, su unidad y r: T y S se recalculan con los valores actuales, sin r
   useEx('theis'); const m=um(), q0=uTS(); assert.equal(fits(()=>field('Q','18,24')),0);
   rel(uTS().T,2*q0.T,1e-12,'T con 2Q'); rel(uTS().S,2*q0.S,1e-12,'S con 2Q'); assert.equal(note(uk().res()),'auto');
   field('Qu','24'); rel(uTS().T,2*q0.T*24/86.4,1e-12,'T en m³/h'); field('r','60',true); rel(uTS().S,2*q0.S*24/86.4/4,1e-6,'S con r = 60 m'); assert.ok(um()!==m);
+});
+
+// ---------- Revisión: grilla de formas de Boulton, formas junto a una cota, intervalos aproximados y textos de los métodos corregidos ----------
+// cuenta los ajustes (Core.fitType) de la instancia A hechos por f
+const fitsA=f=>{ const f0=C.fitType; let n=0; C.fitType=(...a)=>{ n++; return f0(...a); }; try{ f(); }finally{ C.fitType=f0; } return n; };
+const theisB=(w1,n=30)=>{ const T=500,S=1e-3,r=20,B=r*r*S/(4*T),Aw=1000/(4*Math.PI*T); return Array.from({length:n},(_,i)=>{ const t=B*10**(-0.5+(w1+0.5)*i/(n-1)); return {t,s:Aw*C.W(B/t)}; }); };
+
+test('Boulton: el primer ajuste automático recorre la grilla de formas (mínimos interiores y junto a las cotas)',()=>{
+  // descensos de Talbot fijo (Abate y Valkó con scipy kv; independiente de Core.Wb, coinciden en 1,5·10⁻¹¹): T = 350 m²/d, S = 3·10⁻⁵,
+  // r/B = 0,15, Sy/S = 3000, r = 35 m, Q = 800 m³/d, t = 0,2 min · 10^(i/6) en días (los del verificador). Con la grilla solo en una
+  // cota exacta o en el tope, el primer ajuste en s terminaba en r/B = 0,175 y Sy/S = 2,38 con T = 1585 m²/d (4,5 veces), sin aviso
+  // (con los descensos completos del verificador, r/B = 2,9973 y T = 1589)
+  const tv=[0.00013888888888888892,0.00020386100939195413,0.00029922704028220606,0.0004392052305789415,0.0006446651157795525,0.0009462389848027238,
+    0.0013888888888888885,0.0020386100939195407,0.002992270402822059,0.004392052305789412,0.006446651157795522,0.009462389848027235,0.013888888888888876,
+    0.020386100939195385,0.02992270402822059,0.043920523057894116,0.06446651157795517,0.09462389848027225,0.13888888888888865,0.20386100939195384,
+    0.2992270402822056,0.43920523057894073,0.6446651157795519,0.9462389848027226,1.3888888888888862,2.038610093919538,2.992270402822053,4.392052305789407,
+    6.446651157795518,9.462389848027216];
+  const sv=[0.2277071,0.2852501,0.3447227,0.4047422,0.4639677,0.5209987,0.5742918,0.6221375,0.6627578,0.6945983,0.716845,0.7300132,0.7361645,0.738246,0.7387655,
+    0.7389813,0.7392416,0.7396213,0.7401778,0.7409931,0.7421864,0.7439309,0.7464761,0.7501794,0.7555459,0.7632767,0.7743191,0.7898998,0.8115044,0.8407413];
+  for(const res of ['s','log']){
+    opt({res}); A.method('boulton'); const ds=A.example(0); Object.assign(ds,{Q:'800',Qu:'1',Tu:'1',D:'',Dp:'',act:0});
+    ds.obs=[{name:'X',r:'35',txt:sv.map((s,i)=>tv[i]+'\t'+s).join('\n'),off:[],m:{}}]; const ob=ds.obs[0], m=A.ensureType(ds,ob), q=TS(ds,ob,m);
+    rel(q.T,350,1e-4,res+' T'); rel(q.S,3e-5,1e-4,res+' S'); rel(m.sh[0],0.15,1e-4,res+' r/B'); rel(m.sh[1],3000,1e-4,res+' Sy/S');
+  }
+  // datos de Theis (sin drenaje diferido) en s: el óptimo tiene r/B = 0,001 y Sy/S = 1 (las dos cotas) con T = 500 m²/d; sin un
+  // arranque con r/B chico quedaba en r/B = 0,07 y Sy/S = 1 con T = 447 m²/d y un RMS 70 veces mayor (13 mm)
+  for(const w1 of [4.5,5]){
+    const {k,ds,ob}=syn('boulton',theisB(w1),20,{res:'s'}), m=A.ensureType(ds,ob), q=TS(ds,ob,m), r=k.res();
+    rel(q.T,500,0.01,w1+' T'); rel(q.S,1e-3,0.02,w1+' S'); assert.ok(m.sh[0]<0.0011&&m.sh[1]<1.001,`forma ${m.sh}`);
+    const e=r.lines.find(l=>l[0]==='Error RMS')[1]; assert.ok(parseFloat(e.replace(',','.'))<1,e);
+    assert.ok(r.calc.includes('r/B quedó en el límite del ábaco (0,001)')&&r.calc.includes('Sy/S quedó en el límite del ábaco (1)'));
+  }
+});
+
+test('forma junto a una cota del ábaco: avisos y cotas aunque lm no la marque',()=>{
+  // lm marca la cota solo si la alcanza; r/B = 2,9973 o r/L = 2,999 (que se muestran 3,00) se tratan como la cota
+  let {k,ds,ob}=ex('boulton',0,0,{res:'log'}), m=A.ensureType(ds,ob); assert.ok(!k.res().calc.includes('límite del ábaco'));
+  m.sh=[2.9973,m.sh[1]]; m.bnd=[false,false,false,false]; let r=k.res();
+  assert.ok(r.calc.includes('r/B quedó en el límite del ábaco (3)')&&r.lines.find(l=>l[0]==='Factor de drenaje B')[1].startsWith('≤ ')&&!r.calc.includes('Intervalo aproximado'));
+  m.sh=[2.99,m.sh[1]]; assert.ok(!k.res().calc.includes('límite del ábaco'),'a 0,3 % de la cota ya no es la cota');
+  ({k,ds,ob}=ex('walton',0,2,{res:'s'})); m=A.ensureType(ds,ob); m.sh=[2.999]; m.bnd=[false,false,false]; r=k.res();
+  assert.ok(r.calc.includes('r/L quedó en el límite superior del ábaco (3)')&&r.lines.find(l=>l[0]==='Factor de goteo L')[1].startsWith('≤ '));
+});
+
+test('intervalo aproximado solo con errores moderados; si no, aviso de forma mal definida',()=>{
+  // P90 (ejemplo de goteo) ajustado hasta 0,25 d: error estándar de ln L 1,22 y de ln c 2,41 (un factor de 3,4 y 11); un intervalo
+  // linealizado así no vale (con errores mayores se mostraban 'L de 0 a — m' o cifras de 150 dígitos)
+  const {k,ds,ob}=ex('walton',0,2,{res:'s'}), m=A.ensureType(ds,ob); assert.ok(k.res().calc.includes('Intervalo aproximado'));
+  m.rg=[m.rg[0],0.25]; A.ensureType(ds,ob); const r=k.res();
+  assert.ok(!r.calc.includes('Intervalo aproximado')&&!r.calc.includes('—'),r.calc);
+  assert.ok(r.calc.includes('Los datos definen mal la forma de la curva: el error estándar de ln L o de ln c pasa de 1')&&r.calcT.some(l=>l.startsWith('Los datos definen mal')));
+  // los extremos del intervalo usan sci: nunca '—' ni decenas de cifras
+  m.rg=[m.rg[0],1e9]; A.ensureType(ds,ob); const l=k.res().calcT.find(l=>l.startsWith('Intervalo aproximado')); assert.ok(l&&!/—|\d{7}/.test(l),l);
+});
+
+test('Boulton: rehacer un ajuste que sigue en el mismo estado no recorre la grilla',()=>{
+  // datos de Theis: el ajuste queda en r/B = 0,001 y Sy/S = 1; al excluir un punto se rehace desde él con dos ajustes (antes recorría
+  // la grilla en cada toque: de 0,3 a 0,75 s) y da lo mismo que un ajuste nuevo de la misma selección, que sí la recorre
+  const {ds,ob}=syn('boulton',theisB(5),20,{res:'s'}); let m;
+  assert.ok(fitsA(()=>{ m=A.ensureType(ds,ob); })>=13,'primer ajuste con la grilla');
+  ob.off=[7]; assert.ok(fitsA(()=>A.ensureType(ds,ob))<=3,'rehecho desde el anterior');
+  const q=TS(ds,ob,m); assert.equal(m.key,A.ensureType(ds,ob)&&m.key); ob.m={}; const n=fitsA(()=>A.ensureType(ds,ob)), q2=TS(ds,ob,ob.m.boulton);
+  assert.ok(n>=13); rel(q.T,q2.T,1e-5,'T'); rel(q.S,q2.S,1e-5,'S');
+  // otro modo de residuos es otra función objetivo: el ajuste se rehace con la grilla
+  A.st().opt.res='log'; assert.ok(fitsA(()=>A.ensureType(ds,ob))>=13,'cambio de modo de residuos'); A.st().opt.res='s';
+  // un ajuste interior también se sigue: datos exactos de Boulton con un dato un 10 % alto, que al excluirlo da la forma verdadera
+  const T=300,S=2e-3,r=25,B=r*r*S/(4*T),Aw=800/(4*Math.PI*T), P=Array.from({length:26},(_,i)=>{ const t=B*10**(-1+5*i/25); return {t,s:Aw*C.Wb(B/t,0.6,30)*(i===18?1.1:1)}; });
+  const z=syn('boulton',P,r,{res:'s'}); m=A.ensureType(z.ds,z.ob); assert.ok(Math.abs(m.sh[1]/30-1)>0.01);
+  z.ob.off=[18]; assert.ok(fitsA(()=>A.ensureType(z.ds,z.ob))<=3); rel(m.B,B,1e-5,'B'); rel(m.sh[0],0.6,1e-5,'r/B'); rel(m.sh[1],30,1e-5,'Sy/S');
+});
+
+test('métodos corregidos: s′ y Δs′ también en el punto de ajuste, la recta y la derivada; S y su error con el mismo formato',()=>{
+  // Jacob corregido (ejemplo 6, D = 15 m): 'Pendiente Δs′' y 's′ = 0'; con la derivada, 'Δs′/2,303'; Theis corregido: 'cae sobre s′ ='
+  let {k,ds}=ex('jacobL',0,0,{deriv:true}); ds.D='15'; k.draw(800,500); let c=k.res().calc;
+  assert.ok(c.includes('Pendiente Δs′ = ')&&c.includes('la recta corta s′ = 0 en t₀')&&c.includes('Δs′/2,303 = '),c);
+  ({k,ds}=ex('theisL',0,0)); ds.D='15'; k.draw(800,500); assert.ok(k.res().calc.includes('que cae sobre s′ = '));
+  ({k}=ex('jacob',0,0,{deriv:true})); k.draw(800,500); c=k.res().calc; assert.ok(c.includes('Pendiente Δs = ')&&c.includes('corta s = 0')&&c.includes('Δs/2,303 = '));
+  ({k}=ex('theis',0,0)); k.draw(800,500); assert.ok(k.res().calc.includes('que cae sobre s = '));
+  opt({lang:'en',deriv:true}); A.method('jacobL'); ds=A.example(0); ds.act=0; A.obsOf(ds).m={}; ds.D='15'; A.K.jacob.draw(800,500); c=A.K.jacob.res().calc;
+  assert.ok(c.includes('Slope Δs′ = ')&&c.includes('crosses s′ = 0')&&c.includes('Δs′/2.303 = '),c);
+  // Theis corregido sin D (S = 0,119): el error de S sin exponente, como S (antes 'S: 0,119 ± 4,2·10⁻³')
+  ({k,ds}=ex('theisL',0,0,{res:'s'})); ds.D=''; k.draw(800,500); const r=k.res(), e=r.lines[1][1];
+  assert.match(e,/^0,\d+ ± 0,\d+$/); assert.ok(r.calc.includes(`±${e.split(' ± ')[1]} en S`));
 });
