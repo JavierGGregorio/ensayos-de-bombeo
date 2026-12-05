@@ -155,7 +155,7 @@ test('cálculo del informe en español: constantes con coma decimal y tiempos co
         assert.match(r.calcT[1],/^S = .* d\//,`${mk}: falta la unidad del tiempo`); }); });
   }
   assert.ok(n>=20,`${n} resultados`);
-  const {k}=ex('jacob',0,0); k.draw(800,500); assert.match(k.res().calcT[0],/^T = 2,303·Q\/\(4·pi·ds\) = 2,303·/);
+  const {k}=ex('jacob',0,0); k.draw(800,500); assert.match(k.res().calcT[0],/^T = 2,3026·Q\/\(4·pi·ds\) = 2,3026·/);
 });
 
 test('Jacob: con un solo tiempo no hay recta',()=>{
@@ -401,31 +401,33 @@ test('intervalo aproximado solo con errores moderados; si no, aviso de forma mal
   m.rg=[m.rg[0],1e9]; A.ensureType(ds,ob); const l=k.res().calcT.find(l=>l.startsWith('Intervalo aproximado')); assert.ok(l&&!/—|\d{7}/.test(l),l);
 });
 
-test('Boulton: rehacer un ajuste que sigue en el mismo estado no recorre la grilla',()=>{
-  // datos de Theis: el ajuste queda en r/B = 0,001 y Sy/S = 1; al excluir un punto se rehace desde él con dos ajustes (antes recorría
-  // la grilla en cada toque: de 0,3 a 0,75 s) y da lo mismo que un ajuste nuevo de la misma selección, que sí la recorre
+test('Boulton: rehacer un ajuste interior bien determinado no recorre la grilla; en una cota o si la selección crece, sí',()=>{
+  // datos de Theis: el ajuste queda en r/B = 0,001 y Sy/S = 1 (en las cotas); al excluir un punto se rehace con la grilla (siguiendo el
+  // mínimo anterior, una selección que vuelve a crecer podía quedar en uno equivocado) y da lo mismo que un ajuste nuevo de la misma selección
   const {ds,ob}=syn('boulton',theisB(5),20,{res:'s'}); let m;
   assert.ok(fitsA(()=>{ m=A.ensureType(ds,ob); })>=13,'primer ajuste con la grilla');
-  ob.off=[7]; assert.ok(fitsA(()=>A.ensureType(ds,ob))<=3,'rehecho desde el anterior');
+  ob.off=[7]; assert.ok(fitsA(()=>A.ensureType(ds,ob))>=13,'rehecho en las cotas: con la grilla');
   const q=TS(ds,ob,m); assert.equal(m.key,A.ensureType(ds,ob)&&m.key); ob.m={}; const n=fitsA(()=>A.ensureType(ds,ob)), q2=TS(ds,ob,ob.m.boulton);
   assert.ok(n>=13); rel(q.T,q2.T,1e-5,'T'); rel(q.S,q2.S,1e-5,'S');
   // otro modo de residuos es otra función objetivo: el ajuste se rehace con la grilla
   A.st().opt.res='log'; assert.ok(fitsA(()=>A.ensureType(ds,ob))>=13,'cambio de modo de residuos'); A.st().opt.res='s';
-  // un ajuste interior también se sigue: datos exactos de Boulton con un dato un 10 % alto, que al excluirlo da la forma verdadera
+  // un ajuste interior bien determinado se sigue, sin la grilla (que costaba de 0,3 a 0,75 s por toque): datos exactos de Boulton con un
+  // dato un 10 % alto, que al excluirlo da la forma verdadera; si el punto vuelve (la selección crece) se recorre la grilla
   const T=300,S=2e-3,r=25,B=r*r*S/(4*T),Aw=800/(4*Math.PI*T), P=Array.from({length:26},(_,i)=>{ const t=B*10**(-1+5*i/25); return {t,s:Aw*C.Wb(B/t,0.6,30)*(i===18?1.1:1)}; });
   const z=syn('boulton',P,r,{res:'s'}); m=A.ensureType(z.ds,z.ob); assert.ok(Math.abs(m.sh[1]/30-1)>0.01);
   z.ob.off=[18]; assert.ok(fitsA(()=>A.ensureType(z.ds,z.ob))<=3); rel(m.B,B,1e-5,'B'); rel(m.sh[0],0.6,1e-5,'r/B'); rel(m.sh[1],30,1e-5,'Sy/S');
+  z.ob.off=[]; assert.ok(fitsA(()=>A.ensureType(z.ds,z.ob))>=13,'la selección creció');
 });
 
 test('métodos corregidos: s′ y Δs′ también en el punto de ajuste, la recta y la derivada; S y su error con el mismo formato',()=>{
-  // Jacob corregido (ejemplo 6, D = 15 m): 'Pendiente Δs′' y 's′ = 0'; con la derivada, 'Δs′/2,303'; Theis corregido: 'cae sobre s′ ='
+  // Jacob corregido (ejemplo 6, D = 15 m): 'Pendiente Δs′' y 's′ = 0'; con la derivada, 'Δs′/2,3026'; Theis corregido: 'cae sobre s′ ='
   let {k,ds}=ex('jacobL',0,0,{deriv:true}); ds.D='15'; k.draw(800,500); let c=k.res().calc;
-  assert.ok(c.includes('Pendiente Δs′ = ')&&c.includes('la recta corta s′ = 0 en t₀')&&c.includes('Δs′/2,303 = '),c);
+  assert.ok(c.includes('Pendiente Δs′ = ')&&c.includes('la recta corta s′ = 0 en t₀')&&c.includes('Δs′/2,3026 = '),c);
   ({k,ds}=ex('theisL',0,0)); ds.D='15'; k.draw(800,500); assert.ok(k.res().calc.includes('que cae sobre s′ = '));
-  ({k}=ex('jacob',0,0,{deriv:true})); k.draw(800,500); c=k.res().calc; assert.ok(c.includes('Pendiente Δs = ')&&c.includes('corta s = 0')&&c.includes('Δs/2,303 = '));
+  ({k}=ex('jacob',0,0,{deriv:true})); k.draw(800,500); c=k.res().calc; assert.ok(c.includes('Pendiente Δs = ')&&c.includes('corta s = 0')&&c.includes('Δs/2,3026 = '));
   ({k}=ex('theis',0,0)); k.draw(800,500); assert.ok(k.res().calc.includes('que cae sobre s = '));
   opt({lang:'en',deriv:true}); A.method('jacobL'); ds=A.example(0); ds.act=0; A.obsOf(ds).m={}; ds.D='15'; A.K.jacob.draw(800,500); c=A.K.jacob.res().calc;
-  assert.ok(c.includes('Slope Δs′ = ')&&c.includes('crosses s′ = 0')&&c.includes('Δs′/2.303 = '),c);
+  assert.ok(c.includes('Slope Δs′ = ')&&c.includes('crosses s′ = 0')&&c.includes('Δs′/2.3026 = '),c);
   // Theis corregido sin D (S = 0,119): el error de S sin exponente, como S (antes 'S: 0,119 ± 4,2·10⁻³')
   ({k,ds}=ex('theisL',0,0,{res:'s'})); ds.D=''; k.draw(800,500); const r=k.res(), e=r.lines[1][1];
   assert.match(e,/^0,\d+ ± 0,\d+$/); assert.ok(r.calc.includes(`±${e.split(' ± ')[1]} en S`));

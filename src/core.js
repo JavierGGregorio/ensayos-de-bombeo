@@ -69,6 +69,9 @@ function K0c(x,y){
     const Lr=0.5*Math.log(m2/4)+EULER, Li=Math.atan2(y,x);
     KR=Sr-(Lr*Ir-Li*Ii); KI=Si-(Lr*Ii+Li*Ir); return;
   }
+  // Re z > 745: |K0(z)| < e^{-Re z} no se puede representar (da 0), y la cantidad de trapecios crece como √|z| sin tope (con formas
+  // absurdas, p. ej. de un archivo editado a mano, una sola llamada tardaba segundos)
+  if(x>745){ KR=0; KI=0; return; }
   const mz=Math.sqrt(m2), d=Math.sqrt(2*(mz+x)), h=Math.min(0.74,2*Math.PI*d/(36+d*d/2)), n=Math.ceil(8.6/h), q=Math.exp(-h*h/2), wr=x/(4*m2), wi=-y/(4*m2);
   let sr=0.5, si=0, g=1, c=q;
   for(let k=1;k<=n;k++){ g*=c; c*=q*q; const s2=(k*h)**2, ar=1+s2*wr, ai=s2*wi, m=Math.sqrt(ar*ar+ai*ai), t=g/(m*Math.sqrt(2*(m+ar))); sr+=(m+ar)*t; si-=ai*t; }
@@ -101,18 +104,18 @@ const GLE=gaussLeg(32), GLA=gaussLag(24);
 // Función de pozo de Hantush-Jacob para acuífero semiconfinado
 // W(u, β) = ∫_u^∞ (1/y) exp(-y - β²/(4y)) dy,  β = r/L. Error relativo < 1e-13 para u ≤ 60 y β ≤ 20.
 // β ≤ 1: serie convergente W = Σ (−x)ⁿ/n!·E_{n+1}(u), x = β²/(4u), con u ≥ β/2 (Hantush 1956; E_{n+1} por A&S 5.1.14);
-// si u < β/2, simetría W(u,β) = 2·K0(β) − W(β²/(4u),β). β > 1 (la serie pierde e^β de precisión): con x = (y−β/2)/√y,
+// si u < β/2, simetría W(u,β) = 2·K0(β) − W(β²/(4u),β), con β²/(4u) = (β/(2√u))² si β²/4 es subnormal o 0 (β < 2e-145: β² perdía
+// cifras, y con ellas W, p. ej. 2,6e-5 en W(1e-200, 1e-161)). β > 1 (la serie pierde e^β de precisión): con x = (y−β/2)/√y,
 // W = (2/√β)·e^{-u-β²/(4u)}·∫_{x0}^∞ e^{-(x²−x0²)}·(2+x²/β)^{-1/2} dx, x0 = |u−β/2|/√u (la misma simetría si u < β/2),
 // por Gauss-Legendre de 32 nodos hasta e^{-38}.
 function Wh(u,beta){
   if(!(u>0)) return u===0?(beta>0?2*K0(beta):beta===beta?Infinity:NaN):NaN;
   if(!(beta>0)) return beta===beta?W(u):NaN;
   const b2=beta*beta/4;
-  if(!(b2>0)) return W(u);
   if(u>700||beta===Infinity) return 0;
   if(beta<=1){
     const S=(u,x)=>{ if(u>700) return 0; const e=Math.exp(-u); let E=W(u), t=1, s=E; for(let n=1;n<300;n++){ E=(e-u*E)/n; t*=-x/n; const d=t*E; s+=d; if(Math.abs(d)<=1e-17*Math.abs(s)) break; } return s; };
-    return u>=beta/2?S(u,b2/u):2*K0(beta)-S(b2/u,u);
+    return u>=beta/2?S(u,b2/u):2*K0(beta)-S(b2>1e-290?b2/u:(beta/(2*Math.sqrt(u)))**2,u);
   }
   const x0=Math.abs(u-beta/2)/Math.sqrt(u), L=38/(Math.sqrt(x0*x0+38)+x0); let s=0;
   for(const [g,w] of GLE){ const y=L*(g+1)/2, x=x0+y; s+=w*Math.exp(-y*(y+2*x0))/Math.sqrt(2+x*x/beta); }
@@ -276,7 +279,8 @@ function lm(res,p0,opt={}){
 function linfit(xs,ys,origin){
   const n=xs.length; if(n<(origin?1:2)) return null;
   let mx=0,my=0; for(let i=0;i<n;i++){ mx+=xs[i]; my+=ys[i]; } mx/=n; my/=n;
-  let tss=0; for(let i=0;i<n;i++) tss+=(ys[i]-my)**2;
+  // TSS = 0 si todos los y son iguales (la media redondeada, p. ej. de 0,1 tres veces, dejaba TSS ≈ 1e-34 y un R² centrado de −1e31)
+  let tss=0; if(!ys.every(y=>y===ys[0])) for(let i=0;i<n;i++) tss+=(ys[i]-my)**2;
   if(origin){
     let sxy=0,sxx=0; for(let i=0;i<n;i++){ sxy+=xs[i]*ys[i]; sxx+=xs[i]*xs[i]; }
     const b=sxy/sxx; const rss=xs.reduce((a,x,i)=>a+(ys[i]-b*x)**2,0);
@@ -322,7 +326,7 @@ function fitType(kind,pts,A0,B0,sh0,mode,fixShape){
 // y 1e6·r_max (K0 ≈ ln(2L/r) − γ: indistinguible de Thiem), para que L no desborde con datos que no decaen con r.
 function fitDeGlee(pts,A0,L0,mode){
   const res=p=>pts.map(o=>{ const m=Math.exp(p[0])*K0(o.r/Math.exp(p[1])); return mode==='log'?Math.log(o.s)-Math.log(Math.max(m,1e-300)):o.s-m; });
-  const rs=pts.map(o=>o.r), r=lm(res,[Math.log(A0),Math.log(L0)],{lo:[-50,Math.log(Math.min(...rs)/100)],hi:[50,Math.log(Math.max(...rs)*1e6)]});
+  const rs=pts.map(o=>o.r), r=lm(res,[Math.log(A0),Math.log(L0)],{lo:[-50,Math.log(rs.reduce((a,v)=>Math.min(a,v),Infinity)/100)],hi:[50,Math.log(rs.reduce((a,v)=>Math.max(a,v),-Infinity)*1e6)]}); // sin Math.min(...rs), que desborda con muchos puntos
   const A=Math.exp(r.p[0]), L=Math.exp(r.p[1]);
   const rms=Math.sqrt(pts.reduce((a,o)=>a+(o.s-A*K0(o.r/L))**2,0)/pts.length);
   return {A,L,rms,se:r.se,cov:r.cov,bnd:r.bnd,capped:r.capped,it:r.it};
@@ -375,7 +379,7 @@ function rorabaugh(Qs,ss,B0,C0){
   const r=lm(res,[B0,Math.log(Math.max(C0,1e-30)),2],{lo:[-Infinity,-200,1],hi:[Infinity,50,4]});
   // suma de cuadrados con P fijo y B, C por mínimos cuadrados lineales (Infinity si C ≤ 0)
   const sP=P=>{ const X=Qs.map(Q=>Q**P); let a=0,b=0,c=0,d=0,e=0; Qs.forEach((Q,i)=>{ a+=Q*Q; b+=Q*X[i]; c+=X[i]*X[i]; d+=Q*ss[i]; e+=X[i]*ss[i]; }); const D=a*c-b*b, B=(d*c-e*b)/D, C=(a*e-b*d)/D; return C>0?Qs.reduce((s,Q,i)=>s+(ss[i]-B*Q-C*X[i])**2,0):Infinity; };
-  const C=Math.exp(r.p[1]), P=r.p[2], ok=C0>0&&P>1.001&&P<3.999&&r.p[1]>-199.9&&r.p[1]<49.9&&C*Math.max(...Qs)**P>=1e-3*Math.max(...ss)&&(Qs.length<4||r.se[2]<0.5)&&sP(1.001)>=r.sse&&sP(3.999)>=r.sse;
+  const C=Math.exp(r.p[1]), P=r.p[2], ok=C0>0&&P>1.001&&P<3.999&&r.p[1]>-199.9&&r.p[1]<49.9&&C*Qs.reduce((a,v)=>Math.max(a,v),-Infinity)**P>=1e-3*ss.reduce((a,v)=>Math.max(a,v),-Infinity)&&(Qs.length<4||r.se[2]<0.5)&&sP(1.001)>=r.sse&&sP(3.999)>=r.sse;
   return {B:r.p[0],C:ok?C:NaN,P:ok?P:NaN,rms:r.rms,ok};
 }
 

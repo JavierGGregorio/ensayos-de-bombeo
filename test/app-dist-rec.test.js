@@ -207,8 +207,8 @@ test('Cálculo para el informe: las constantes llevan el separador decimal del i
     }
   }
   const es=all('es').map(x=>x[1]).join('\n'), en=all('en').map(x=>x[1]).join('\n');
-  for(const c of ['2,303·Q','2,25·T','r0/1,123']) assert.ok(es.includes(c),c);
-  for(const c of ['2.303·Q','2.25·T','r0/1.123']) assert.ok(en.includes(c),c);
+  for(const c of ['2,3026·Q','2,25·T','r0/1,123']) assert.ok(es.includes(c),c);
+  for(const c of ['2.3026·Q','2.25·T','r0/1.123']) assert.ok(en.includes(c),c);
   s.lang='es';
 });
 

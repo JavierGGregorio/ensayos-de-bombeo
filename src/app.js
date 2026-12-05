@@ -20,21 +20,26 @@ const num=v=>{ if(typeof v==='number') return v; if(v===null||v===undefined) ret
   else if(s.indexOf(',')<c||s.indexOf('.')<d) s=MIL[c>=0?',':'.'].test(s)?s.replace(/[.,]/g,''):'';
   else s=s.replace(',','.');
   const x=Number(s); return s&&isFinite(x)?x:NaN; };
-const fmt=(x,d=0)=>isFinite(x)?x.toLocaleString(LOC[st.lang],{minimumFractionDigits:d,maximumFractionDigits:d,useGrouping:false}):'—';
+// los formateadores se guardan por idioma y decimales: crear las opciones en cada llamada costaba unos 75 µs (la tabla de pares de Thiem
+// formatea O(n²) números); es lo mismo que x.toLocaleString(LOC, {…})
+const NF={}, fmt=(x,d=0)=>!isFinite(x)?'—':typeof x!=='number'?x.toLocaleString(LOC[st.lang],{minimumFractionDigits:d,maximumFractionDigits:d,useGrouping:false})
+  :(NF[st.lang+d]||(NF[st.lang+d]=new Intl.NumberFormat(LOC[st.lang],{minimumFractionDigits:d,maximumFractionDigits:d,useGrouping:false}))).format(x);
 // n cifras significativas; como en sci, el exponente sube si el redondeo que se muestra llega a 10^(e+1): sig(9,9999; 3) → 10,0 (no 10,00)
 const sig=(x,n=3)=>{ if(!isFinite(x)) return '—'; if(x===0) return fmt(0,0); const f=e=>fmt(x,Math.min(Math.max(0,n-1-e),9));
-  let e=Math.floor(Math.log10(Math.abs(x))); if(Math.abs(parseFloat(f(e).replace(',','.')))>=10**(e+1)) e++; return f(e); };
+  const e=Math.floor(Math.log10(Math.abs(x))), s=f(e); return Math.abs(parseFloat(s.replace(',','.')))>=10**(e+1)?f(e+1):s; };
 const SUP={'-':'⁻','0':'⁰','1':'¹','2':'²','3':'³','4':'⁴','5':'⁵','6':'⁶','7':'⁷','8':'⁸','9':'⁹'};
 const sup=k=>String(k).split('').map(c=>SUP[c]).join('');
 // el exponente sube si la mantisa redondeada llega a 10 (o el decimal a 10^(e+1)): 9,9999·10⁻⁵ → 1,00·10⁻⁴ (no 10,00·10⁻⁵) y 0,0099999 → 0,0100
 // (como sig, con ese exponente). Se mira en el texto que se muestra: fmt redondea el decimal más corto y no el binario (9,995·10⁻⁷ → 1,00·10⁻⁶)
 const sci=(x,n=3)=>{ if(!isFinite(x)) return '—'; if(x===0) return '0'; const d=e=>e>=-2&&e<4, f=e=>d(e)?fmt(x,Math.min(Math.max(0,n-1-e),9)):fmt(x/10**e,n-1)+'·10'+sup(e);
-  let e=Math.floor(Math.log10(Math.abs(x))); if(Math.abs(parseFloat(f(e).replace(',','.')))>=(d(e)?10**(e+1):10)) e++; return f(e); };
+  const e=Math.floor(Math.log10(Math.abs(x))), s=f(e); return Math.abs(parseFloat(s.replace(',','.')))>=(d(e)?10**(e+1):10)?f(e+1):s; };
 const cl=x=>isFinite(x)?(+(+x).toPrecision(4)).toLocaleString(LOC[st.lang],{useGrouping:false,maximumFractionDigits:8}):'—';
 const nfmt=v=>{ const s=String(+(+v).toPrecision(10)); return st.lang==='en'?s:s.replace('.',','); };
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const tickLog=k=>k>=-2&&k<=3?fmt(10**k,Math.max(0,-k)):'10'+sup(k);
 const LN10=Math.LN10, PI=Math.PI;
+// Mínimo y máximo de un arreglo sin Math.min(...a): con más de ~120 000 valores (un registrador) la llamada desbordaba la pila
+const minOf=a=>{ let m=Infinity; for(const v of a){ if(v!==v) return NaN; if(v<m) m=v; } return m; }, maxOf=a=>{ let m=-Infinity; for(const v of a){ if(v!==v) return NaN; if(v>m) m=v; } return m; };
 
 /* ---------- Definiciones ---------- */
 const GROUPS=[{k:'conf',m:['theis','jacob','thiem','jdist']},{k:'leaky',m:['walton','hj','deglee']},{k:'libre',m:['theisL','jacobL','boulton','dupuit']},{k:'rec',m:['recline','reccurve']},{k:'step',m:['hb']},{k:'sup',m:['sim','imgdist']}];
@@ -77,11 +82,29 @@ function fresh(lang){
   for(const k in DSTYPE) st.ds[k]=fromExample(k,EXAMPLES[k][0]);
   return st;
 }
+// Estado leído (del almacenamiento o de un archivo de proyecto): se completa con los valores por omisión y se validan sus conjuntos de
+// datos, porque un archivo editado a mano (o de otra herramienta) podía dejar métodos que fallaban o la página sin poder abrirse.
+// Un conjunto sin sus datos (lista de pozos vacía, texto ausente) vuelve al ejemplo y se cuenta (devuelve cuántos: un archivo así no se
+// abre, al cargar la página se conservan los demás); los campos que faltan quedan vacíos (las unidades y el borde, como en el ejemplo); el
+// pozo activo, los puntos excluidos, los tramos (dos tiempos positivos crecientes), t* y la forma se validan
+function adopt(j,lang){
+  const base=fresh(LI[j.lang]!==undefined?j.lang:lang); st={...base,...j,opt:{...base.opt,...j.opt},fs:{...base.fs,...j.fs},info:{...base.info,...j.info},ds:{...base.ds,...j.ds}};
+  if(LI[st.lang]===undefined) st.lang=base.lang; if(!METHODS[st.method]) st.method='theis'; st.group=(GROUPS.find(g=>g.m.includes(st.method))||GROUPS[0]).k;
+  const str=v=>typeof v==='string'||typeof v==='number', pos=v=>typeof v==='number'&&v>0&&v<Infinity, obj=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
+  const fm=h=>{ if(!Array.isArray(h.off)) h.off=[]; if(!obj(h.m)) h.m={}; for(const k in h.m){ const m=h.m[k]; if(!obj(m)){ delete h.m[k]; continue; }
+    if(m.rg!=null&&!(Array.isArray(m.rg)&&m.rg.length===2&&m.rg.every(pos)&&m.rg[0]<m.rg[1])) m.rg=null; if(m.ts!=null&&!pos(m.ts)) m.ts=null; if(m.sh!=null&&!(Array.isArray(m.sh)&&m.sh.every(pos))) delete m.sh; } };
+  let bad=0;
+  for(const k in DSTYPE){
+    const t=DSTYPE[k], d=st.ds[k], ex=base.ds[k];
+    if(!obj(d)||(t==='time'?!(Array.isArray(d.obs)&&d.obs.length&&d.obs.every(obj)):t==='sim'?!(str(d.wells)&&str(d.pts)):!str(d.txt)||t==='step'&&!str(d.Qs))){ st.ds[k]=ex; bad++; continue; }
+    for(const f in ex) if(typeof ex[f]==='string'&&!str(d[f])) d[f]=/^(Qu|Tu|bnd)$/.test(f)?ex[f]:'';
+    if(t==='time'){ d.act=Math.max(0,Math.min(d.obs.length-1,Math.floor(+d.act)||0)); d.obs.forEach((o,i)=>{ for(const f of ['name','r','txt']) if(!str(o[f])) o[f]=f==='name'?'P'+(i+1):''; fm(o); }); }
+    else if(t==='sim'){ if(!obj(d.m)) d.m={}; } else fm(d);
+  }
+  return bad;
+}
 function load(){
-  try{
-    const j=JSON.parse(localStorage.getItem(STORE)||'null');
-    if(j&&j.v===3&&j.ds){ const base=fresh(j.lang); st={...base,...j,opt:{...base.opt,...j.opt},fs:{...base.fs,...j.fs},info:{...base.info,...j.info},ds:{...base.ds,...j.ds}}; if(!METHODS[st.method]) st.method='theis'; st.group=(GROUPS.find(g=>g.m.includes(st.method))||GROUPS[0]).k; return; }
-  }catch(e){}
+  try{ const j=JSON.parse(localStorage.getItem(STORE)||'null'); if(j&&j.v===3&&j.ds){ adopt(j,'es'); return; } }catch(e){}
   fresh('es');
 }
 const save=()=>{ try{ localStorage.setItem(STORE,JSON.stringify(st)); }catch(e){} };
@@ -261,7 +284,7 @@ function frame(W,H,o){
   }
   g+=`<rect class="ax" x="${L}" y="${T}" width="${pw}" height="${ph}"/>`;
   g+=`<text x="${L+pw/2}" y="${H-6}" text-anchor="middle">${esc(o.xl)}</text>`;
-  g+=`<text transform="translate(13 ${T+ph/2}) rotate(-90)" text-anchor="middle">${esc(o.yl)}</text>`;
+  g+=`<text transform="translate(13 ${T+ph/2}) rotate(-90)" text-anchor="middle">${esc(sm&&o.yls||o.yl)}</text>`; // yls: título corto para gráficos angostos
   const id='cp'+(++clipN);
   return {L,R,T,B,pw,ph,X,Y,ix,iy,x0,x1,y0,y1,g,sm,clip:`<defs><clipPath id="${id}"><rect x="${L}" y="${T}" width="${pw}" height="${ph}"/></clipPath></defs><g clip-path="url(#${id})">`};
 }
@@ -286,7 +309,7 @@ function initType(type,P,sh){
   // búsqueda en grilla de B con A óptimo en forma cerrada; es solo el punto de partida, así que bastan 40 puntos repartidos en log t
   P=logSub(P,40);
   const f=Core.TYPE[type].f; let best=null;
-  const t0=Math.log10(Math.min(...P.map(p=>p.t))), t1=Math.log10(Math.max(...P.map(p=>p.t)));
+  const t0=Math.log10(minOf(P.map(p=>p.t))), t1=Math.log10(maxOf(P.map(p=>p.t)));
   for(let lb=t0-4;lb<=t1+1;lb+=0.1){
     const B=10**lb, w=P.map(p=>f(B/p.t,sh));
     let sw=0,ww=0; P.forEach((p,i)=>{ sw+=p.s*w[i]; ww+=w[i]*w[i]; });
@@ -300,8 +323,11 @@ function initType(type,P,sh){
 // grilla de initType con la forma actual; en Boulton, cuyo objetivo tiene mínimos locales en el interior y junto a las cotas, también
 // con cada forma de BGRID (r/B = 0,01 lleva a datos sin drenaje diferido, con r/B y Sy/S en sus cotas mínimas); en Walton, si se llega
 // al tope o r/L queda en (o junto a) 3, con r/L ∈ {0,01; 0,3; 1; 2; 3}. Al rehacer en silencio un ajuste automático de forma libre
-// (cambiaron los puntos, el tramo o D), la grilla de Boulton se omite si el ajuste desde el anterior queda en su mismo estado (interior
-// o en las mismas cotas, sin tope): sigue ese mínimo, y un toque o una barra no recorre las doce formas. Gana el menor objetivo del
+// (cambiaron los puntos, el tramo o D), la grilla de Boulton se omite solo si el anterior y el rehecho desde él quedan en el interior,
+// sin tope y con la forma bien determinada (errores estándar de ln Sy y ln B de hasta 1, como en res), y la selección no creció: sigue
+// ese mínimo, y un toque o una barra no recorre las doce formas. Si no (una cota, la forma mal determinada, una barra hacia afuera o
+// puntos que vuelven) la recorre: siguiendo el mínimo de una selección más corta, al volver la barra el ajuste podía quedar en uno
+// equivocado (S de 70 a 90 veces menor, con un aviso que culpaba a los datos). Gana el menor objetivo del
 // modo de residuos activo (s o log s); ante un empate queda el primero (así, rehacer un ajuste que ya corresponde a la selección lo
 // deja prácticamente igual). Series largas (registradores): se ajusta una submuestra de a lo sumo NSUB puntos repartidos en log t,
 // los arranques se exploran con NEXP de ellos y el mejor se refina con los NSUB; el RMS y los puntos usados se informan con toda la
@@ -331,7 +357,8 @@ function fitTypeNow(ds,o,m,silent){
   let best=m.A>0&&m.B>0&&isFinite(m.A*m.B)?fit(pts,m.A,m.B,m.sh,null):null, e=ex===pts?best:null;
   const from=sh=>{ const g=initType(type,ex,sh); if(g) e=fit(ex,g.A,g.B,sh,e); };
   from(m.sh);
-  if(!fix&&type==='boulton'&&!(pv!==null&&best&&!best.capped&&sb(best)===pv)) BGRID.forEach(sh=>from(sh));
+  const sq=(V,g)=>Math.sqrt(Math.max(0,g.reduce((a,x,i)=>a+x*g.reduce((b,y,j)=>b+y*V[i][j],0),0))), poor=c=>!c.cov||c.cov.length!==4||sq(c.cov,[-1,1,0,1])>1||sq(c.cov,[0,0,-1,0])>1;
+  if(!fix&&type==='boulton'&&!(pv!==null&&!/1/.test(pv)&&best&&!best.capped&&sb(best)===pv&&P.length<=m.nsel&&!poor(best))) BGRID.forEach(sh=>from(sh));
   if(!fix&&type==='walton'&&e&&(e.capped||atB(type,e.sh,0,0.01)>0)) for(const a of [0.01,0.3,1,2,3]) from([a]);
   best=ex===pts?e:e?fit(pts,e.A,e.B,e.sh,best):best;
   if(!best) return false;
@@ -345,7 +372,7 @@ function ensureType(ds,o,now){
   const m=mst(o,st.method), ty=Core.TYPE[M().type];
   const P=tpts(ds,o,M().corr).filter(p=>p.s>0);
   if(!P.length) return null;
-  if(!m.rg) m.rg=[Math.min(...P.map(p=>p.t)),Math.max(...P.map(p=>p.t))];
+  if(!m.rg) m.rg=[minOf(P.map(p=>p.t)),maxOf(P.map(p=>p.t))];
   if(!m.sh||m.sh.length!==ty.shape.length) m.sh=ty.shape.map(s=>s.def);
   if(!(m.A>0&&m.B>0)) fitTypeNow(ds,o,m,true);
   else if(m.auto&&!now&&!(drag&&drag.h&&drag.moved)&&m.key!==typeKey(ds,o,m)&&!fitTypeNow(ds,o,m,true)) m.auto=false;
@@ -355,7 +382,7 @@ function ensureType(ds,o,now){
 function jacobDefault(ds,o,P){
   // Tramo inicial de la recta: desde el primer tiempo con u < ulim hasta el final (los datos pueden venir en cualquier orden)
   const r=num(o.r), Q=Qd(ds), on=P.filter(p=>p.on&&p.s>0).sort((a,b)=>a.t-b.t);
-  const tmin=Math.min(...P.map(p=>p.t)), tmax=Math.max(...P.map(p=>p.t));
+  const tmin=minOf(P.map(p=>p.t)), tmax=maxOf(P.map(p=>p.t));
   if(on.length<4||!(r>0&&Q>0)) return [tmin,tmax];
   const pts=logSub(on,NSUB).map(p=>({t:p.td,s:p.s})), g=initType('theis',pts,[]);
   if(!g) return [tmin,tmax];
@@ -454,7 +481,7 @@ K.type={
     const m=ensureType(ds,o); if(!m) return empty(W,H,tr('msg.nodata'));
     const type=M().type, P=tpts(ds,o,M().corr).filter(p=>p.s>0), dv=st.opt.deriv?bourdet(P.filter(p=>p.on)).filter(d=>d.d>0):[];
     const [x0,x1]=logR(P.map(p=>p.t)), [y0,y1]=logR([...P.map(p=>p.s),...dv.map(d=>d.d)]);
-    const F=frame(W,H,{xlog:1,ylog:1,x:[x0,x1],y:[y0,y1],top:1,right:1,xl:tr('ax.t',tuL(ds)),yl:tr(M().corr&&num(ds.D)>0?'ax.sc':'ax.s')});
+    const F=frame(W,H,{xlog:1,ylog:1,x:[x0,x1],y:[y0,y1],top:1,right:1,xl:tr('ax.t',tuL(ds)),yl:tr(M().corr&&num(ds.D)>0?'ax.sc':'ax.s'),yls:M().corr&&num(ds.D)>0?'s′ (m)':''});
     const Bt=m.B*tf(ds), A=m.A;
     let g=F.g+rangeShade(F,m.rg)+F.clip, ex='';
     for(let k=Math.floor(x0-Math.log10(Bt))-1;k<=Math.ceil(x1-Math.log10(Bt))+1&&isFinite(k);k++){ const x=F.X(10**k*Bt); if(!(x>=F.L-1&&x<=F.L+F.pw+1)) continue; g+=`<line class="ov" x1="${x}" x2="${x}" y1="${F.T}" y2="${F.T+F.ph}"/>`; ex+=`<text class="ovt" x="${x}" y="${F.T-9}" text-anchor="middle">${tickLog(k)}</text>`; }
@@ -491,15 +518,23 @@ K.type={
     // y ln B con la covarianza (gradientes respecto de ln A, ln B y ln forma); el linealizado describe bien el centro, pero las colas de
     // r/L son más largas, y con errores de más de 1 (un factor e) no vale: entonces se avisa que los datos definen mal la forma.
     // Solo para un ajuste automático de la selección actual (typeKey); mientras se arrastra una barra queda pendiente y no lleva nota.
-    const cur=m.key===typeKey(ds,o,m), au=!!(m.auto&&m.se&&cur), eT=au?T*m.se[0]:NaN, eS=au?S*(m.seS??Math.hypot(m.se[0],m.se[1])):NaN, pm=(e,v)=>au&&isFinite(e)?` ± ${v}`:'';
+    // Un error estándar que no es finito y positivo no se da (sing): con la matriz de covarianza singular (todas las lecturas en el tramo
+    // estacionario de Walton, o en uno o dos tiempos) lm da NaN, que al guardar queda null, o 0 si recorta una varianza negativa; se avisa
+    // que los datos no determinan todos los parámetros. S no queda determinado (uS: '—' y el aviso wS) en Boulton con r/B en la cota
+    // superior (los datos solo fijan S + Sy), con B en su cota (datos degenerados, p. ej. un mismo descenso en todas las lecturas) o si su
+    // error estándar pasa de un factor 10 (ln 10, como en la curva de recuperación).
+    const cur=m.key===typeKey(ds,o,m), au=!!(m.auto&&m.se&&cur), ok=e=>e>0&&e<Infinity, seT=au?m.se[0]:NaN, seS=au?m.seS??Math.hypot(m.se[0],m.se[1]):NaN, sing=au&&!(ok(seT)&&ok(seS));
     const fS=e=>sci(S,3).includes('·10')?sci(e,2):sig(e,2); // el error de S con el formato de S (0,118 ± 0,0042; 1,13·10⁻⁴ ± 1,1·10⁻⁵)
     const shp=Core.TYPE[type].shape, bd=shp.map((s,i)=>au&&m.bnd&&m.bnd.length>2+i?atB(type,m.sh,i,1e-3):0), cmp=k=>k>0?'≤ ':k<0?'≥ ':'';
+    const wS=type==='boulton'&&bd[0]>0?tr('k.bS',sci(S,3),sci(S*(1+m.sh[1]),3)):au&&m.bnd&&m.bnd[1]?tr('k.rcbnd','S',sci(S,3)):au&&ok(seS)&&seS>LN10?tr('k.rcse','S',sci(S,3)):'';
+    const uS=!!wS, eT=ok(seT)?T*seT:NaN, eS=!uS&&ok(seS)?S*seS:NaN, pm=(e,v)=>ok(e)?` ± ${v}`:'';
     const V=au&&!bd.some(Boolean)&&m.cov&&m.cov.length===2+shp.length?m.cov:null, sq=g=>Math.sqrt(Math.max(0,g.reduce((a,x,i)=>a+x*g.reduce((b,y,j)=>b+y*V[i][j],0),0)));
     const span=(v,e)=>{ const n=Math.max(2,Math.min(4,2-Math.floor(Math.log10(e)))); return [sci(v*Math.exp(-e),n),sci(v*Math.exp(e),n)]; }, warn=[], notes=[];
-    const cells=[[tr('r.T'),`${sig(T,3)} <small>m²/d</small>`],[tr('r.S'),sci(S,3)]];
-    const lines=[[tr('r.T'),sig(T,3)+pm(eT,sig(eT,2))+' m²/d'],[tr('r.S'),sci(S,3)+pm(eS,fS(eS))]];
+    const cells=[[tr('r.T'),`${sig(T,3)} <small>m²/d</small>`],[tr('r.S'),uS?'—':sci(S,3)]];
+    const lines=[[tr('r.T'),sig(T,3)+pm(eT,sig(eT,2))+' m²/d'],[tr('r.S'),uS?'—':sci(S,3)+pm(eS,fS(eS))]];
+    if(sing) warn.push(tr('k.se0')); if(wS) warn.push(wS);
     let extra='';
-    if(type==='walton'){ const L=r/m.sh[0], c=L*L/T, b=bd[0]; cells.push([tr('r.L'),`${cmp(b)}${sig(L,3)} <small>m</small>`],[tr('r.c'),`${cmp(b)}${sig(c,3)} <small>d</small>`]); lines.push(['r/L',sig(m.sh[0],3)],[tr('r.L'),cmp(b)+sig(L,3)+' m'],[tr('r.c'),cmp(b)+sig(c,3)+' d']); extra+=`<p>${esc(tr('k.walton',sig(m.sh[0],3),sig(L,3),sig(c,3)))}</p>`; if(Dp>0){ cells.push([tr('r.Kp'),`${cmp(-b)}${sci(Dp/c,3)} <small>m/d</small>`]); lines.push([tr('r.Kp'),cmp(-b)+sci(Dp/c,3)+' m/d']); extra+=`<p>${esc(tr('k.kp',sig(Dp,3),sci(Dp/c,3)))}</p>`; }
+    if(type==='walton'){ const L=r/m.sh[0], c=L*L/T, b=bd[0]; cells.push([tr('r.L'),`${cmp(b)}${sig(L,3)} <small>m</small>`],[tr('r.c'),`${cmp(b)}${sig(c,3)} <small>d</small>`]); lines.push(['r/L',sig(m.sh[0],3)],[tr('r.L'),cmp(b)+sig(L,3)+' m'],[tr('r.c'),cmp(b)+sig(c,3)+' d']); extra+=`<p>${esc(tr('k.walton',sig(m.sh[0],4),sig(L,3),sig(c,3)))}</p>`; if(Dp>0){ cells.push([tr('r.Kp'),`${cmp(-b)}${sci(Dp/c,3)} <small>m/d</small>`]); lines.push([tr('r.Kp'),cmp(-b)+sci(Dp/c,3)+' m/d']); extra+=`<p>${esc(tr('k.kp',sig(Dp,3),sci(Dp/c,3)))}</p>`; }
       if(b) warn.push(b<0?tr('k.wL0',cl(shp[0].min),sig(L,3),sci(c,3)):tr('k.wL1',cl(shp[0].max))); else if(V){ const eL=sq([0,0,-1]), ec=sq([1,0,-2]); if(eL<=1&&ec<=1) notes.push(tr('k.seW',...span(L,eL),...span(c,ec))); else warn.push(tr('k.seW0')); } }
     if(type==='boulton'&&st.opt.view==='abaco') extra+=`<p class="note">${esc(tr('k.bsplit'))}</p>`;
     if(type==='boulton'){ const Sy=S*m.sh[1], B=r/m.sh[0], al=T/(B*B*Sy), a0=bd[0], a1=-bd[1], ka=a0&&a1&&a0!==a1?'':cmp(a0||a1); cells.push([tr('r.Sy'),cmp(a1)+sig(Sy,3)],[tr('r.B'),`${cmp(a0)}${sig(B,3)} <small>m</small>`]); lines.push([tr('r.Sy'),cmp(a1)+sig(Sy,3)],['r/B',sig(m.sh[0],3)],[tr('r.B'),cmp(a0)+sig(B,3)+' m'],['1/α',ka+sig(1/al,3)+' d']); extra+=`<p>${esc(tr('k.boulton',sig(m.sh[0],3),sig(m.sh[1],3),sig(Sy,3),sig(B,3),sig(1/al,3)))}</p>`;
@@ -516,7 +551,9 @@ K.type={
     h+=`<p>${esc(tr('k.mp',sig(m.A,4),sig(Bt,4),tuL(ds),sc))}</p>`;
     h+=`<p class="eq">T = Q·W / (4π·${sc}) = ${fmt(Q,1)} m³/d · 1 / (4π · ${sig(m.A,4)} m) = <b>${sig(T,3)} m²/d</b></p>`;
     h+=`<p class="eq">S = 4·T·t·u / r² = 4 · ${sig(T,3)} · ${sci(m.B,4)} d · 1 / (${sig(r,3)} m)² = <b>${sci(S,3)}</b></p>`+extra;
-    if(cur||!m.auto) notes.unshift(au?tr('k.auto',st.opt.res==='s'?tr('o.res.s'):tr('o.res.log'),sig(eT,2),fS(eS)):tr('k.manual'));
+    // modo de residuos del ajuste, con s′ en los métodos corregidos (se ajustan los descensos corregidos)
+    const rs=tr(st.opt.res==='s'?'o.res.s':'o.res.log').replace(/ s$/,' '+sc);
+    if(cur||!m.auto) notes.unshift(!au?tr('k.manual'):sing?tr('k.auto0',rs):uS?tr('k.autoT',rs,sig(eT,2)):tr('k.auto',rs,sig(eT,2),fS(eS)));
     h+=warn.map(t=>`<p class="bad">${esc(t)}</p>`).join('')+notes.map(t=>`<p class="note">${esc(t)}</p>`).join('');
     const calcT=[`T = Q·W/(4·pi·${sc}) = ${fmt(Q,1)}/(4·pi·${sig(m.A,4)}) = ${sig(T,3)} m²/d`,`S = 4·T·t·u/r² = 4·${sig(T,3)}·${sci(m.B,4)} d/${sig(r,3)}² = ${sci(S,3)}`,...[sD,...warn,...notes].filter(Boolean)];
     return {cells,lines,calc:h,calcT,point:o};
@@ -536,7 +573,7 @@ function jacobFit(ds,o,m){
   if(P.length<2||P.every(p=>p.td===P[0].td)) return null; // con un solo tiempo no hay recta (el resto de coma flotante de la media daba una pendiente falsa, finita o infinita)
   const l=Core.linfit(P.map(p=>Math.log10(p.td)),P.map(p=>p.s)); if(!l||!(l.b>0&&l.b<Infinity)) return null;
   const Q=Qd(ds), r=num(o.r), T=LN10*Q/(4*PI*l.b), t0=10**(-l.a/l.b), S=2.25*T*t0/(r*r);
-  const umax=r*r*S/(4*T*Math.min(...P.map(p=>p.td)));
+  const umax=r*r*S/(4*T*minOf(P.map(p=>p.td)));
   return {a:l.a,b:l.b,r2:l.r2,T,t0,S,umax,n:P.length,rms:l.rms};
 }
 K.jacob={
@@ -550,8 +587,8 @@ K.jacob={
     const j=jacobFit(ds,o,m);
     let [x0,x1]=logR(P.map(p=>p.t));
     if(j){ const l0=Math.floor(Math.log10(j.t0*tf(ds))); if(l0<x0&&l0>=x0-2) x0=l0; }
-    const [y0,y1,ys]=linR(0,Math.max(...P.map(p=>p.s))*1.06,6);
-    const sc=M().corr&&num(ds.D)>0?'s′':'s', F=frame(W,H,{xlog:1,x:[x0,x1],y:[y0,y1],ys,inv:st.opt.inv,xl:tr('ax.t',tuL(ds)),yl:tr(sc==='s′'?'ax.sc':'ax.s')});
+    const [y0,y1,ys]=linR(0,maxOf(P.map(p=>p.s))*1.06,6);
+    const sc=M().corr&&num(ds.D)>0?'s′':'s', F=frame(W,H,{xlog:1,x:[x0,x1],y:[y0,y1],ys,inv:st.opt.inv,xl:tr('ax.t',tuL(ds)),yl:tr(sc==='s′'?'ax.sc':'ax.s'),yls:sc==='s′'?'s′ (m)':''});
     let g=F.g+rangeShade(F,m.rg)+F.clip;
     if(j){
       const sAt=t=>j.a+j.b*Math.log10(t/tf(ds)), ta=10**x0, tb=10**x1;
@@ -586,11 +623,13 @@ K.jacob={
     if(sD) h+=`<p class="bad">${esc(sD)}</p>`;
     h+=`<p>${esc(tr(sc==='s′'?'k.jlineC':'k.jline',sig(m.rg[0],3),sig(m.rg[1],3),tuL(ds),sig(j.b,4),sig(t0,4)))}</p>`;
     h+=lineP(tr('k.xlogt',tuL(ds)),sc,j.a-j.b*Math.log10(tf(ds)),j.b,j.r2);
-    h+=`<p class="eq">T = 2,303·Q / (4π·Δ${sc}) = 2,303 · ${fmt(Q,1)} m³/d / (4π · ${sig(j.b,4)} m) = <b>${sig(j.T,3)} m²/d</b></p>`.replace('2,303',st.lang==='en'?'2.303':'2,303').replace('2,303',st.lang==='en'?'2.303':'2,303');
+    // T con la constante que se usa, ln 10 = 2,3026 (con 2,303 el T mostrado no siempre sale de los números mostrados)
+    const c1=fmt(LN10,4), c2=fmt(2.25,2);
+    h+=`<p class="eq">T = ${c1}·Q / (4π·Δ${sc}) = ${c1} · ${fmt(Q,1)} m³/d / (4π · ${sig(j.b,4)} m) = <b>${sig(j.T,3)} m²/d</b></p>`;
     h+=`<p class="eq">S = 2,25·T·t₀ / r² = 2,25 · ${sig(j.T,3)} · ${sci(j.t0,4)} d / (${sig(r,3)} m)² = <b>${sci(j.S,3)}</b></p>`.replace(/2,25/g,st.lang==='en'?'2.25':'2,25');
     h+=`<p class="${ok?'ok':'bad'}">${esc(tr(ok?'k.uok':'k.ubad',sci(j.umax,2),fmt(num(st.opt.ulim),2)))}</p>`;
     if(st.opt.deriv) h+=`<p class="note">${esc(tr('k.deriv',sig(j.b/LN10,3),sc))}</p>`;
-    const c1=fmt(2.303,3), c2=fmt(2.25,2), calcT=[`T = ${c1}·Q/(4·pi·d${sc}) = ${c1}·${fmt(Q,1)}/(4·pi·${sig(j.b,4)}) = ${sig(j.T,3)} m²/d`,`S = ${c2}·T·t0/r² = ${c2}·${sig(j.T,3)}·${sci(j.t0,4)} d/${sig(r,3)}² = ${sci(j.S,3)}`,sD,tr(ok?'k.uok':'k.ubad',sci(j.umax,2),fmt(num(st.opt.ulim),2))].filter(Boolean);
+    const calcT=[`T = ${c1}·Q/(4·pi·d${sc}) = ${c1}·${fmt(Q,1)}/(4·pi·${sig(j.b,4)}) = ${sig(j.T,3)} m²/d`,`S = ${c2}·T·t0/r² = ${c2}·${sig(j.T,3)}·${sci(j.t0,4)} d/${sig(r,3)}² = ${sci(j.S,3)}`,sD,tr(ok?'k.uok':'k.ubad',sci(j.umax,2),fmt(num(st.opt.ulim),2))].filter(Boolean);
     return {cells,lines,calc:h,calcT,point:o};
   },
   opts:()=>optUlim()+optChk('inv','o.inv',true)+optChk('deriv','o.deriv',true)
@@ -617,16 +656,16 @@ K.imgdist={
     const ds=DS(), o=obsOf(ds), r=num(o.r), Q=Qd(ds);
     if(!(Q>0)||!(r>0)) return empty(W,H,tr('msg.nodata'));
     const P=tpts(ds,o,false); if(P.length<3) return empty(W,H,tr('msg.need3'));
-    const m=mst(o,'imgdist'), ts=P.map(p=>p.t), tmin=Math.min(...ts), tmax=Math.max(...ts), lt=Math.log10(tmin), sp=Math.log10(tmax)-lt;
+    const m=mst(o,'imgdist'), ts=P.map(p=>p.t), tmin=minOf(ts), tmax=maxOf(ts), lt=Math.log10(tmin), sp=Math.log10(tmax)-lt;
     if(!m.rg) m.rg=[10**(lt+0.3*sp),10**(lt+0.55*sp)];
     // t* sin fijar o dentro del tramo (como en calc): la última lectura; se guarda, para que no reaparezca si luego se acorta el tramo
     if(!(m.ts>m.rg[1]*1.00001)) m.ts=tmax;
     // t* efectivo: no pasa de la última lectura incluida (como en calc)
-    const on=P.filter(p=>p.on), tOn=on.length?Math.max(...on.map(p=>p.t)):tmax, tsE=Math.min(m.ts,tOn);
+    const on=P.filter(p=>p.on), tOn=on.length?maxOf(on.map(p=>p.t)):tmax, tsE=Math.min(m.ts,tOn);
     const c=K.imgdist.calc(ds,o,m);
     const dv=st.opt.deriv?bourdet(P.filter(p=>p.on&&p.s>0)).filter(d=>d.d>0):[];
     let [x0,x1]=logR(ts);
-    const [y0,y1,ysp]=linR(0,Math.max(...P.map(p=>p.s))*1.06,6);
+    const [y0,y1,ysp]=linR(0,maxOf(P.map(p=>p.s))*1.06,6);
     const F=frame(W,H,{xlog:1,x:[x0,x1],y:[y0,y1],ys:ysp,inv:st.opt.inv,xl:tr('ax.t',tuL(ds)),yl:tr('ax.s')});
     let g=F.g+rangeShade(F,m.rg)+F.clip;
     if(c){
@@ -667,7 +706,7 @@ K.imgdist={
     // (un límite de u mayor solo se sugiere si las opciones lo tienen)
     const ul=num(st.opt.ulim), ok=c.umax<ul, tu=r*r*c.S/(4*c.T*ul), tb=c.ri*c.ri*c.S/(4*c.T*Math.log(20)), nowin=isFinite(tb)&&c.umax<0.1&&tpts(ds,o,false).filter(p=>p.on&&p.td>tu&&p.td<=tb).length<2;
     const uT=nowin?tr('k.img6',sci(c.umax,2),fmt(100*c.img,c.img<0.1?1:0),fmt(ul,2),sig(tu*tf(ds),3),sig(tb*tf(ds),3),tuL(ds))+' '+(ULIM.some(v=>+v>ul)?tr('k.img6u'):tr('k.img6a')):tr(ok?'k.uok':'k.ubad',sci(c.umax,2),fmt(ul,2));
-    const k1=c.after?tr('k.img1',sig(c.ts,3),tuL(ds),sig(c.sObs,3),sig(c.sLine,3),sig(c.si,3)):tr('k.img7',sig(m.rg[1],3),tuL(ds)), tsd=c.ts/tf(ds), calcT=[uT,k1];
+    const k1=c.after?tr('k.img1',sig(c.ts,3),tuL(ds),fmt(c.sObs,3),fmt(c.sLine,3),sig(c.si,3)):tr('k.img7',sig(m.rg[1],3),tuL(ds)), tsd=c.ts/tf(ds), calcT=[uT,k1];
     h+=`<p class="${ok&&!nowin?'ok':'bad'}">${esc(uT)}</p><p${c.after?'':' class="bad"'}>${esc(k1)}</p>`;
     if(c.none){ if(c.after){ h+=`<p>${esc(tr('k.noimg'))}</p>`; calcT.push(tr('k.noimg')); } }
     else{
@@ -703,18 +742,18 @@ K.dist={
     let P=distPts(ds);
     if(!(Q>0)||P.length<2) return empty(W,H,tr('msg.nodata'));
     if(v==='dupuit'&&!(H0>0)) return empty(W,H,tr('k.needH0'));
-    if(v==='dupuit'){ const sm=Math.max(...P.map(p=>p.s)); P=P.filter(p=>p.s<H0); if(P.length<2) return empty(W,H,tr('k.sD',sig(sm,3),'H₀',sig(H0,3))); }
+    if(v==='dupuit'){ const sm=maxOf(P.map(p=>p.s)); P=P.filter(p=>p.s<H0); if(P.length<2) return empty(W,H,tr('k.sD',sig(sm,3),'H₀',sig(H0,3))); }
     const f=distFit(ds), yv=p=>v==='dupuit'?H0*H0-(H0-p.s)**2:p.s;
     let [x0,x1]=logR(P.map(p=>p.r),1.5,2);
     if(f&&f.r0>0){ const l=Math.ceil(Math.log10(f.r0*1.3)); if(l>x1&&l<=x1+2) x1=l; }
-    const [y0,y1,ys]=linR(0,Math.max(...P.map(yv))*1.08,6);
+    const [y0,y1,ys]=linR(0,maxOf(P.map(yv))*1.08,6);
     const F=frame(W,H,{xlog:1,x:[x0,x1],y:[y0,y1],ys,xl:tr('ax.r'),yl:v==='dupuit'?'H₀² − h² (m²)':tr('ax.s')});
     let g=F.g+F.clip;
     if(f){
       const yAt=r=>f.a+f.b*Math.log10(r), ra=10**x0, rb=Math.min(10**x1,f.r0);
       g+=`<line class="cv" x1="${F.X(ra)}" y1="${F.Y(yAt(ra))}" x2="${F.X(rb)}" y2="${F.Y(yAt(rb))}"/>`;
       if(F.X(f.r0)<=F.L+F.pw) g+=`<circle class="mp" cx="${F.X(f.r0)}" cy="${F.Y(0)}" r="6"/><text class="ovt ttl" x="${F.X(f.r0)-8}" y="${F.Y(0)-12}" text-anchor="end">${v==='thiem'||v==='dupuit'?'R':'r₀'} = ${sig(f.r0,3)} m</text>`;
-      let k=Math.floor(Math.log10(Math.min(...f.P.map(p=>p.r))))+1; if(10**(k+1)>rb) k=Math.max(x0,Math.floor(Math.log10(rb))-1);
+      let k=Math.floor(Math.log10(minOf(f.P.map(p=>p.r))))+1; if(10**(k+1)>rb) k=Math.max(x0,Math.floor(Math.log10(rb))-1);
       const a2=10**k, b2=10**(k+1), xa=F.X(a2);
       g+=`<line class="fl" x1="${xa}" y1="${F.Y(yAt(a2))}" x2="${F.X(b2)}" y2="${F.Y(yAt(a2))}"/><line class="fl" x1="${F.X(b2)}" y1="${F.Y(yAt(a2))}" x2="${F.X(b2)}" y2="${F.Y(yAt(b2))}"/>`;
       g+=`<text x="${F.X(b2)+6}" y="${(F.Y(yAt(a2))+F.Y(yAt(b2)))/2+4}" class="ttl">Δ = ${sig(-f.b,3)}${v==='dupuit'?' m²':' m'}</text>`;
@@ -727,13 +766,13 @@ K.dist={
     const ds=DS(), v=M().v, f=distFit(ds); if(!f) return null;
     const Q=Qd(ds), D=num(ds.D), Dp=num(ds.Dp);
     const cells=[], lines=[]; let h='', calcT=[];
-    const dec=st.lang==='en'?'.':',';
+    const dec=st.lang==='en'?'.':',', k10=fmt(LN10,4); // ln 10 = 2,3026, la constante que se usa
     if(v!=='dupuit'){
       const ds_=-f.b, T=LN10*Q/(2*PI*ds_);
       cells.push([tr('r.T'),`${sig(T,3)} <small>m²/d</small>`]); lines.push([tr('r.T'),sig(T,3)+' m²/d']);
       h=`<h2>${esc(tr('k.t.'+v))} · ${esc(tr('reg.'+M().reg))}</h2>`;
-      h+=`<p class="eq">T = 2${dec}303·Q / (2π·Δs) = 2${dec}303 · ${fmt(Q,1)} m³/d / (2π · ${sig(ds_,4)} m) = <b>${sig(T,3)} m²/d</b></p>`;
-      calcT.push(`T = ${fmt(2.303,3)}·Q/(2·pi·ds) = ${fmt(2.303,3)}·${fmt(Q,1)}/(2·pi·${sig(ds_,4)}) = ${sig(T,3)} m²/d`);
+      h+=`<p class="eq">T = ${k10}·Q / (2π·Δs) = ${k10} · ${fmt(Q,1)} m³/d / (2π · ${sig(ds_,4)} m) = <b>${sig(T,3)} m²/d</b></p>`;
+      calcT.push(`T = ${k10}·Q/(2·pi·ds) = ${k10}·${fmt(Q,1)}/(2·pi·${sig(ds_,4)}) = ${sig(T,3)} m²/d`);
       if(v==='thiem'){
         cells.push([tr('r.R'),`${sig(f.r0,3)} <small>m</small>`]); lines.push([tr('r.R'),sig(f.r0,3)+' m']);
         h=h.replace('</h2>','</h2>'+`<p>${esc(tr('k.thiemfit',sig(ds_,4),sig(f.r0,3)))}</p>`);
@@ -745,7 +784,7 @@ K.dist={
       }
       if(v==='jdist'){
         const t=num(ds.t)/tf(ds);
-        if(t>0){ const S=2.25*T*t/(f.r0*f.r0), umax=Math.max(...f.P.map(p=>p.r))**2*S/(4*T*t), ok=umax<num(st.opt.ulim);
+        if(t>0){ const S=2.25*T*t/(f.r0*f.r0), umax=maxOf(f.P.map(p=>p.r))**2*S/(4*T*t), ok=umax<num(st.opt.ulim);
           cells.push([tr('r.S'),sci(S,3)]); lines.push([tr('r.S'),sci(S,3)]);
           h+=`<p class="eq">S = 2${dec}25·T·t / r₀² = 2${dec}25 · ${sig(T,3)} · ${sig(t,4)} d / (${sig(f.r0,4)} m)² = <b>${sci(S,3)}</b></p>`;
           h+=`<p class="${ok?'ok':'bad'}">u = r²S/(4Tt) ≤ ${sci(umax,2)} ${ok?'<':'≥'} ${fmt(num(st.opt.ulim),2)}</p>`;
@@ -756,7 +795,7 @@ K.dist={
       if(v==='hj'){
         // r/L ≤ 0,05 (Kruseman y de Ridder); hasta 0,16 el descenso tiene error de ~1 % o menos, pero L y c, de la recta prolongada hasta
         // s = 0, quedan sobrestimados. El nivel se decide con el r/L redondeado a 2 cifras que se muestra, para que valor y mensaje coincidan
-        const L=f.r0/1.123, c=L*L/T, mx=+(Math.max(...f.P.map(p=>p.r))/L).toPrecision(2), lv=mx<=0.05?0:mx<0.16?1:2;
+        const L=f.r0/1.123, c=L*L/T, mx=+(maxOf(f.P.map(p=>p.r))/L).toPrecision(2), lv=mx<=0.05?0:mx<0.16?1:2;
         cells.push([tr('r.L'),`${sig(L,3)} <small>m</small>`],[tr('r.c'),`${sig(c,3)} <small>d</small>`]); lines.push([tr('r.L'),sig(L,3)+' m'],[tr('r.c'),sig(c,3)+' d']);
         h=h.replace('</h2>','</h2>'+`<p>${esc(tr('k.hjfit',sig(ds_,4),sig(f.r0,3)))}</p>`);
         h+=`<p class="eq">L = r₀/1${dec}123 = <b>${sig(L,3)} m</b> · c = L²/T = <b>${sig(c,3)} d</b></p>`;
@@ -770,7 +809,7 @@ K.dist={
       cells.push([tr('r.K'),`${sig(Kc,3)} <small>m/d</small>`],[tr('r.T0'),`${sig(T0,3)} <small>m²/d</small>`],[tr('r.R'),`${sig(R,3)} <small>m</small>`]);
       lines.push([tr('r.K'),sig(Kc,3)+' m/d'],[tr('r.T0'),sig(T0,3)+' m²/d'],[tr('r.R'),sig(R,3)+' m']);
       h=`<h2>${esc(tr('k.t.dupuit'))} · ${esc(tr('reg.p'))}</h2><p>${esc(tr('k.dup',sig(bl,4),sig(R,3),sig(-f.b,4)))}</p>`;
-      const sm=Math.max(...distPts(ds).map(p=>p.s)), sD=sm>=D?tr('k.sD',sig(sm,3),'H₀',sig(D,3)):''; if(sD) h+=`<p class="bad">${esc(sD)}</p>`;
+      const sm=maxOf(distPts(ds).map(p=>p.s)), sD=sm>=D?tr('k.sD',sig(sm,3),'H₀',sig(D,3)):''; if(sD) h+=`<p class="bad">${esc(sD)}</p>`;
       h+=`<p class="eq">K = −Q / (π·pendiente) = ${fmt(Q,1)} m³/d / (π · ${sig(-bl,4)} m²) = <b>${sig(Kc,3)} m/d</b> · T₀ = K·H₀ = <b>${sig(T0,3)} m²/d</b></p>`.replace('pendiente',st.lang==='en'?'slope':st.lang==='pt'?'inclinação':'pendiente');
       calcT.push(`K = -Q/(pi·b) = ${sig(Kc,3)} m/d; T0 = K·H0 = ${sig(T0,3)} m²/d; R = ${sig(R,3)} m`); if(sD) calcT.push(sD);
       const lt=Core.linfit(f.P.map(p=>Math.log10(p.r)),f.P.map(p=>p.s));
@@ -817,7 +856,7 @@ K.deglee={
   // Valores que quedan determinados (res() y el rótulo del ábaco): el ajuste automático vigente (con los puntos y el criterio actuales)
   // con A o L en una cota no determina T, L ni c; con L en la superior (10⁶·r máx.) K₀ es casi constante y T = Q/(2πA) depende de la cota
   vals(ds,m){
-    const rx=Math.max(...distPts(ds).filter(p=>p.on&&p.s>0).map(p=>p.r)), au=m.auto&&m.key===K.deglee.key(ds), bd=au&&m.bnd||[], nd=!!(bd[0]||bd[1]);
+    const rx=maxOf(distPts(ds).filter(p=>p.on&&p.s>0).map(p=>p.r)), au=m.auto&&m.key===K.deglee.key(ds), bd=au&&m.bnd||[], nd=!!(bd[0]||bd[1]);
     const T=nd?NaN:Qd(ds)/(2*PI*m.A), L=nd?NaN:m.L; return {au,nd,hi:!!bd[1]&&m.L>rx,T,L,c:L*L/T};
   },
   ensure(ds){
@@ -827,7 +866,7 @@ K.deglee={
   doFit(silent){
     const ds=DS(), m=mst(ds,'deglee'), P=distPts(ds).filter(p=>p.on&&p.s>0);
     if(P.length<3){ if(!silent) say(tr('msg.need3')); return; }
-    let best=null; const r0=Math.log10(Math.min(...P.map(p=>p.r))), r1=Math.log10(Math.max(...P.map(p=>p.r)));
+    let best=null; const r0=Math.log10(minOf(P.map(p=>p.r))), r1=Math.log10(maxOf(P.map(p=>p.r)));
     for(let lL=r0-1;lL<=r1+3;lL+=0.05){ const L=10**lL, w=P.map(p=>Core.K0(p.r/L)); let sw=0,ww=0; P.forEach((p,i)=>{ sw+=p.s*w[i]; ww+=w[i]*w[i]; }); if(!(ww>0)) continue; const A=sw/ww; let e=0; P.forEach((p,i)=>{ e+=(p.s-A*w[i])**2; }); if(!best||e<best.e) best={A,L,e}; }
     if(!best) return;
     const f=Core.fitDeGlee(P,best.A,best.L,st.opt.res);
@@ -879,8 +918,8 @@ function recFit(ds,m,origin=st.opt.origin){
   return {a:l.a,b:l.b,n:P.length,rms:l.rms,r2:l.r2,r2c:P.every(p=>p.s===P[0].s)&&l.rms>0?NaN:l.r2c,T:LN10*Qd(ds)/(4*PI*l.b),SS:origin?1:10**(l.a/l.b)};
 }
 function recAxes(W,H,ds,P,extra){
-  const [x0,x1]=[0,Math.max(1,Math.ceil(Math.log10(Math.max(...P.map(p=>p.x))*1.2)))];
-  const [y0,y1,ys]=linR(0,Math.max(...P.map(p=>p.s),...(extra||[]))*1.08,6);
+  const [x0,x1]=[0,Math.max(1,Math.ceil(Math.log10(maxOf(P.map(p=>p.x))*1.2)))];
+  const [y0,y1,ys]=linR(0,maxOf(P.map(p=>p.s).concat(extra||[]))*1.08,6);
   const F=frame(W,H,{xlog:1,x:[x0,x1],y:[y0,y1],ys,top:1,xl:'t/t′  (t = tp + t′)',yl:tr('ax.sr')});
   let top='';
   // a lo sumo 711 marcas (e⁷¹⁰ ≈ 10³⁰⁸), y ninguna fuera del eje: con tp enorme y t′ diminuto el bucle colgaba la pestaña
@@ -894,7 +933,7 @@ K.recline={
   draw(W,H){
     const ds=DS(), Q=Qd(ds), P=recPts(ds);
     if(!(Q>0)||!(num(ds.tp)>0)||P.length<2) return empty(W,H,tr('msg.nodata'));
-    const m=mst(ds,'recline'); if(!m.rg) m.rg=[Math.min(...P.map(p=>p.x)),Math.max(...P.map(p=>p.x))];
+    const m=mst(ds,'recline'); if(!m.rg) m.rg=[minOf(P.map(p=>p.x)),maxOf(P.map(p=>p.x))];
     const f=recFit(ds,m), F=recAxes(W,H,ds,P);
     let g=F.g+rangeShade(F,m.rg)+F.clip;
     if(f){ const xa=1, xb=10**F.x1; g+=`<line class="cv" x1="${F.X(xa)}" y1="${F.Y(f.a)}" x2="${F.X(xb)}" y2="${F.Y(f.a+f.b*Math.log10(xb))}"/>`;
@@ -909,17 +948,18 @@ K.recline={
   res(){
     const ds=DS(), m=ds.m&&ds.m.recline; if(!m||!m.rg) return null;
     const f=recFit(ds,m); if(!f) return null;
-    const Q=Qd(ds), dec=st.lang==='en'?'.':',', O=st.opt.origin;
+    const Q=Qd(ds), O=st.opt.origin;
     const fo=O?f:recFit(ds,m,true), ff=O?recFit(ds,m,false):f;
     const cells=[[tr('r.T'),`${sig(f.T,3)} <small>m²/d</small>`]], lines=[[tr('r.mode'),tr(O?'t.orig':'t.free')],[tr('r.T'),sig(f.T,3)+' m²/d']];
     let h=`<h2>${esc(tr('k.t.rec'))} · ${esc(tr(O?'t.orig':'t.free'))}</h2><p>${esc(tr('k.rec',sig(f.b,4)))}</p>`;
     h+=O?`<p class="eq">s′ = Δs′ · log₁₀(t/t′) = ${sig(f.b,4)} · log₁₀(t/t′)</p>`:`<p class="eq">s′ = ${sig(f.a,3)} + ${sig(f.b,4)} · log₁₀(t/t′)</p>`;
-    h+=`<p class="eq">T = 2${dec}303·Q / (4π·Δs′) = 2${dec}303 · ${fmt(Q,1)} m³/d / (4π · ${sig(f.b,4)} m) = <b>${sig(f.T,3)} m²/d</b> (R² = ${fmt(f.r2c,4)})</p>`;
+    const k10=fmt(LN10,4); // ln 10 = 2,3026, la constante que se usa
+    h+=`<p class="eq">T = ${k10}·Q / (4π·Δs′) = ${k10} · ${fmt(Q,1)} m³/d / (4π · ${sig(f.b,4)} m) = <b>${sig(f.T,3)} m²/d</b> (R² = ${fmt(f.r2c,4)})</p>`;
     if(!O){ cells.push([tr('r.SS'),sig(f.SS,3)]); lines.push([tr('r.SS'),sig(f.SS,3)]); h+=`<p>${esc(tr('k.recS',sig(f.a,3),sig(f.SS,3)))}</p>`; }
     if(fo&&ff) h+=`<p>${esc(tr('k.recboth',sig(fo.T,3),sig(ff.T,3),sig(ff.SS,3)))}</p>`;
     h+=`<p class="note">${esc(tr('k.reco'))} ${esc(tr('k.recnote'))}</p>`;
     cells.push([tr('r.rms'),`${sig(f.rms*1000,2)} <small>mm</small>`],[tr('r.n'),String(f.n)]); lines.push(['R²',fmt(f.r2c,4)],[tr('r.rms'),sig(f.rms*1000,2)+' mm'],[tr('r.n'),String(f.n)]);
-    const calcT=[O?`s' = ${sig(f.b,4)}·log10(t/t')  (${tr('t.orig')})`:`s' = ${sig(f.a,3)} + ${sig(f.b,4)}·log10(t/t')  (${tr('t.free')})`,`T = ${fmt(2.303,3)}·Q/(4·pi·ds') = ${fmt(2.303,3)}·${fmt(Q,1)}/(4·pi·${sig(f.b,4)}) = ${sig(f.T,3)} m²/d`];
+    const calcT=[O?`s' = ${sig(f.b,4)}·log10(t/t')  (${tr('t.orig')})`:`s' = ${sig(f.a,3)} + ${sig(f.b,4)}·log10(t/t')  (${tr('t.free')})`,`T = ${k10}·Q/(4·pi·ds') = ${k10}·${fmt(Q,1)}/(4·pi·${sig(f.b,4)}) = ${sig(f.T,3)} m²/d`];
     if(fo&&ff) calcT.push(tr('k.recboth',sig(fo.T,3),sig(ff.T,3),sig(ff.SS,3)));
     return {cells,lines,calc:h,calcT};
   },
@@ -938,14 +978,17 @@ K.reccurve={
     const P=recPts(ds).filter(p=>p.on&&p.s>0).map(p=>({t:p.tp/tf(ds),s:p.s}));
     m.T=NaN; // si no se puede ajustar no queda el ajuste de otros datos
     if(!(r>0&&Q>0&&num(ds.tp)>0)) return; if(P.length<3+(leaky?1:0)){ if(!silent) say(tr('msg.need3')); return; }
-    const lf=Core.linfit(P.map(p=>Math.log10((num(ds.tp)/tf(ds)+p.t)/p.t)),P.map(p=>p.s),true);
+    // series largas (registradores): como en las curvas tipo, se ajusta una submuestra de a lo sumo NSUB puntos repartidos en log t′ (con
+    // todos, 2000 lecturas tardaban casi 1 s por toque); el RMS y los puntos usados son los de toda la selección
+    const F=logSub(P,NSUB), lf=Core.linfit(F.map(p=>Math.log10((num(ds.tp)/tf(ds)+p.t)/p.t)),F.map(p=>p.s),true);
     const T0=lf&&lf.b>0?LN10*Q/(4*PI*lf.b):100;
-    let best=null; for(let ls=-7;ls<=-0.5;ls+=0.25){ const S=10**ls; const e=P.reduce((a,p)=>a+(p.s-recModel(ds,T0,S,leaky?0.05:0,p.t))**2,0); if(!best||e<best.e) best={S,e}; }
+    let best=null; for(let ls=-7;ls<=-0.5;ls+=0.25){ const S=10**ls; const e=F.reduce((a,p)=>a+(p.s-recModel(ds,T0,S,leaky?0.05:0,p.t))**2,0); if(!best||e<best.e) best={S,e}; }
     const p0=[Math.log(T0),Math.log(best.S)]; if(leaky) p0.push(Math.log(0.05));
-    const lo=[-20,-25,Math.log(1e-4)], hi=[25,0,Math.log(5)], fit=Core.lm(p=>P.map(q=>q.s-recModel(ds,Math.exp(p[0]),Math.exp(p[1]),leaky?Math.exp(p[2]):0,q.t)),p0,{lo,hi});
+    const lo=[-20,-25,Math.log(1e-4)], hi=[25,0,Math.log(5)], fit=Core.lm(p=>F.map(q=>q.s-recModel(ds,Math.exp(p[0]),Math.exp(p[1]),leaky?Math.exp(p[2]):0,q.t)),p0,{lo,hi});
+    const T=Math.exp(fit.p[0]), S=Math.exp(fit.p[1]), b=leaky?Math.exp(fit.p[2]):0, rms=F===P?fit.rms:Math.sqrt(P.reduce((a,q)=>a+(q.s-recModel(ds,T,S,b,q.t))**2,0)/P.length);
     // bnd: en una cota o a menos de 0,1 de ella (en ln), porque con el SSE casi plano hacia la cota (S → 0 en un piezómetro cercano,
-    // r/L → 10⁻⁴ sin goteo) lm se detiene a veces justo antes (ln S = −24,9995); se: errores estándar de ln T, ln S y ln r/L
-    Object.assign(m,{T:Math.exp(fit.p[0]),S:Math.exp(fit.p[1]),b:leaky?Math.exp(fit.p[2]):0,rms:fit.rms,n:P.length,leaky,key:K.reccurve.key(ds),bnd:fit.p.map((v,i)=>fit.bnd[i]||v<=lo[i]+0.1||v>=hi[i]-0.1),se:fit.se,capped:fit.capped});
+    // r/L → 10⁻⁴ sin goteo) lm se detiene a veces justo antes (ln S = −24,9995); se: errores estándar de ln T, ln S y ln r/L; nfit: puntos ajustados
+    Object.assign(m,{T,S,b,rms,n:P.length,nfit:F.length,leaky,key:K.reccurve.key(ds),bnd:fit.p.map((v,i)=>fit.bnd[i]||v<=lo[i]+0.1||v>=hi[i]-0.1),se:fit.se,capped:fit.capped});
     if(!silent) say(tr('msg.fitted'),true);
   },
   draw(W,H){
@@ -977,6 +1020,7 @@ K.reccurve={
     const wS=bd[1]?tr('k.rcbnd','S',sci(m.S,3))+(m.S<0.5?' '+tr('k.rcS0'):''):!pw&&!nl&&sS?tr('k.rcse','S',sci(m.S,3)):'';
     for(const w of [bd[0]?tr('k.rcbnd','T',sig(m.T,3)+' m²/d'):'',wS&&lk&&!pw&&!bd[2]?wS+' '+tr('k.rcSc'):wS,pw?tr('k.rcrw'):lk&&bd[2]?tr(m.b<1?'k.rcLlo':'k.rcLhi'):'',
       !pw&&sb&&isFinite(S)?tr('k.rcse','r/L',sig(m.b,3)):'',m.capped?tr('k.rccap'):'']) if(w){ h+=`<p class="bad">${esc(w)}</p>`; calcT.push(w); }
+    if(m.nfit<m.n){ const t=tr('k.sub',m.nfit,m.n); h+=`<p class="note">${esc(t)}</p>`; calcT.push(t); }
     return {cells,lines,calc:h,calcT};
   },
   opts:()=>optChk('leaky','o.leaky',true)
@@ -1008,7 +1052,7 @@ K.step={
   draw(W,H){
     const ds=DS(), c=stepCalc(ds);
     if(!c) return empty(W,H,tr('msg.nodata'));
-    const P=c.P, [fx0,fx1]=logR(P.map(p=>p.t),1.2,2), [fy0,fy1,fys]=linR(0,Math.max(...P.map(p=>p.s))*1.06,6);
+    const P=c.P, [fx0,fx1]=logR(P.map(p=>p.t),1.2,2), [fy0,fy1,fys]=linR(0,maxOf(P.map(p=>p.s))*1.06,6);
     // Rango completo o el rango ampliado por el usuario
     const full={x:[fx0,fx1],y:[fy0,fy1]}, z=ZM[st.method];
     const [x0,x1]=z?z.x:full.x, [y0,y1]=z?z.y:full.y, ys=z?nice((y1-y0)/6):fys;
@@ -1028,8 +1072,8 @@ K.step={
   draw2(W,H){
     const ds=DS(), c=stepCalc(ds); if(!c) return empty(W,H,'');
     if(!c.ok) return stepMsg(W,H,c.err);
-    const Qm=Math.max(...c.steps.map(o=>o.Q)), [x0,x1,xs]=linR(0,Qm*1.08,5);
-    const yv=c.steps.map(o=>o.swQ), [y0,y1,ys]=linR(Math.min(0,...yv)*1.0,Math.max(...yv)*1.12,5);
+    const Qm=maxOf(c.steps.map(o=>o.Q)), [x0,x1,xs]=linR(0,Qm*1.08,5);
+    const yv=c.steps.map(o=>o.swQ), [y0,y1,ys]=linR(Math.min(0,minOf(yv))*1.0,maxOf(yv)*1.12,5);
     const F=frame(W,H,{x:[x0,x1],xs,y:[y0,y1],ys,xl:tr('ax.Q'),yl:'sw/Q (d/m²)'});
     let g=F.g+F.clip;
     if(isFinite(c.B)) g+=`<line class="cv" x1="${F.X(0)}" y1="${F.Y(c.B)}" x2="${F.X(x1)}" y2="${F.Y(c.B+c.C*x1)}"/>`;
@@ -1102,7 +1146,7 @@ K.sim={
   draw(W,H){
     const ds=DS(), d=simData(ds); if(!d.ok) return empty(W,H,tr('msg.nodata'));
     const all=[...d.wells,...d.pts,...(d.bnd.type!=='none'?[...d.imgs,{x:d.bnd.x,y:d.wells[0].y}]:[])];
-    let xa=Math.min(...all.map(p=>p.x)), xb=Math.max(...all.map(p=>p.x)), ya=Math.min(...all.map(p=>p.y)), yb=Math.max(...all.map(p=>p.y));
+    let xa=minOf(all.map(p=>p.x)), xb=maxOf(all.map(p=>p.x)), ya=minOf(all.map(p=>p.y)), yb=maxOf(all.map(p=>p.y));
     const span=Math.max(xb-xa,yb-ya,10), pad=span*0.25; xa-=pad; xb+=pad; ya-=pad; yb+=pad;
     const sm=W<520, Lm=sm?46:60, pw=W-Lm-16, ph=H-14-42;
     const sc=Math.min(pw/(xb-xa),ph/(yb-ya)), cx=(xa+xb)/2, cy=(ya+yb)/2;
@@ -1143,7 +1187,7 @@ K.sim={
     if(d.bnd.type!=='none') h+=`<p>${esc(tr(d.bnd.type==='recarga'?'k.img.rech':'k.img.bar'))}</p>`;
     if(wo.length){ const ms=tr('k.sim5',wo.map(w=>sig(w.x,4)).join('; ')); h+=`<p class="bad">${esc(ms)}</p>`; calcT.push(ms); }
     if(rows.length){
-      const smin=Math.min(...rows.filter(r=>!r.out).map(r=>r.s));
+      const smin=minOf(rows.filter(r=>!r.out).map(r=>r.s));
       if(isFinite(smin)){ cells.push([tr('r.smin'),`${fmt(smin,2)} <small>m</small>`]); lines.push([tr('r.smin'),fmt(smin,2)+' m']); }
       h+=`<div class="scroll"><table><thead><tr><th>${esc(tr('tab.point'))}</th><th>x (m)</th><th>y (m)</th><th>s (m)</th><th>Q/s (m³/d/m)</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r.name)}</td><td>${sig(r.x,4)}</td><td>${sig(r.y,4)}</td><td>${r.out?'—':fmt(r.s,3)}</td><td>${r.s>0?sig(Qt/r.s,4):'—'}</td></tr>`).join('')}</tbody></table></div>`;
       if(ro.length){ const ms=tr('k.sim4',ro.map(r=>r.name).join(', ')); h+=`<p class="bad">${esc(ms)}</p>`; calcT.push(ms); }
@@ -1458,7 +1502,10 @@ function draw(){
 }
 function info(){
   const k=K[M().kind], r=k.res();
-  $('readout').innerHTML=r?r.cells.map(c=>`<div><span>${esc(c[0])}</span><b class="big${c[1].replace(/<[^>]+>/g,'').length>11?' long':''}">${c[1]}</b></div>`).join(''):'';
+  // valores largos con letra más chica y en varias líneas; con '≥ ' o '≤ ' delante (forma en una cota) desde 10 caracteres: '≥ 1874208 d'
+  // y '≤ 0,0000563' se salían de la tarjeta y tapaban el número siguiente
+  const lg=v=>v.length>(/^[≥≤]/.test(v)?9:11);
+  $('readout').innerHTML=r?r.cells.map(c=>`<div><span>${esc(c[0])}</span><b class="big${lg(c[1].replace(/<[^>]+>/g,''))?' long':''}">${c[1]}</b></div>`).join(''):'';
   // Primero la aplicación a los datos; debajo, la explicación del método, las hipótesis y las ecuaciones
   const mb=methodHTML(st.method);
   // sin resultado (p. ej. Jacob corregido sin recta) igual se avisa si el descenso máximo alcanza el espesor inicial D
@@ -1540,13 +1587,14 @@ side.addEventListener('click',e=>{
   if(a==='ex'){ const id=$('d_ex').value, ex=(EXAMPLES[M().ds]||[]).find(e=>e.id===id); if(ex){ st.ds[M().ds]=fromExample(M().ds,ex); delete ZM[st.method]; renderPanels(); draw(); save(); say(tr('msg.exloaded'),true); } }
   if(a==='save') give(((st.info.proj||tr('app.title')).replace(/[^\w\-]+/g,'_'))+'.json',JSON.stringify(st,null,1));
   if(a==='load') $('iFile').click();
-  if(a==='scale'){ const d=simData(ds), target=num(ds.target); const sm=Math.min(...d.pts.filter(p=>!d.out(p)).map(p=>d.sAt(p.x,p.y))); if(target>0&&isFinite(sm)&&sm>0){ const k=target/sm; ds.wells=d.wells.map(w=>[w.x,w.y,+(w.Q*k).toPrecision(5)].map(nfmt).join('\t')).join('\n'); renderPanels(); draw(); save(); } else say(tr('k.sim3')); }
+  if(a==='scale'){ const d=simData(ds), target=num(ds.target); const sm=minOf(d.pts.filter(p=>!d.out(p)).map(p=>d.sAt(p.x,p.y))); if(target>0&&isFinite(sm)&&sm>0){ const k=target/sm; ds.wells=d.wells.map(w=>[w.x,w.y,+(w.Q*k).toPrecision(5)].map(nfmt).join('\t')).join('\n'); renderPanels(); draw(); save(); } else say(tr('k.sim3')); }
   if(a==='xlsx'||a==='fpdf') fieldSheet(a);
 });
 $('iFile').addEventListener('change',async()=>{
   const f=$('iFile').files[0]; if(!f) return;
-  try{ const j=JSON.parse(await f.text()); if(!j||j.v!==3||!j.ds) throw 0; const base=fresh(j.lang||st.lang); st={...base,...j,opt:{...base.opt,...j.opt},fs:{...base.fs,...j.fs},info:{...base.info,...j.info},ds:{...base.ds,...j.ds}}; applyStatic(); renderAll(); say(tr('msg.opened'),true); }
-  catch(e){ say(tr('msg.badfile')); }
+  const prev=st; // un archivo que no se puede abrir (o dibujar) deja el proyecto que estaba, también en el almacenamiento
+  try{ const j=JSON.parse(await f.text()); if(!j||j.v!==3||!j.ds||adopt(j,st.lang)) throw 0; applyStatic(); renderAll(); say(tr('msg.opened'),true); }
+  catch(e){ st=prev; applyStatic(); renderAll(); say(tr('msg.badfile')); }
   $('iFile').value='';
 });
 $('views').addEventListener('click',e=>{
@@ -1587,7 +1635,9 @@ function up(){
   svg.classList.remove('drag');
   const zb=svg.querySelector('rect.zb'); if(zb) zb.remove();
   if(drag.box&&drag.moved){ if(drag.e&&geo&&geo.zoom) boxZoom(drag.m,drag.e); drag=null; return; }
-  if(!drag.moved&&geo&&geo.picks){ let best=null, bd=14; for(const p of geo.picks){ const d=Math.hypot(p.px-drag.m.x,p.py-drag.m.y); if(d<bd){ bd=d; best=p; } } if(best){ best.toggle(); draw(); } }
+  // un toque sobre un punto lo excluye o lo incluye y rehace el ajuste automático: se dibuja ya sin el marco congelado al presionar (en
+  // el ábaco, pointerdown llama a drag.start), que con el ajuste nuevo podía dejar puntos fuera del gráfico hasta el próximo dibujo
+  if(!drag.moved&&geo&&geo.picks){ let best=null, bd=14; for(const p of geo.picks){ const d=Math.hypot(p.px-drag.m.x,p.py-drag.m.y); if(d<bd){ bd=d; best=p; } } if(best){ if(geo.drag&&geo.drag.end) geo.drag.end(); best.toggle(); draw(); } }
   if(geo&&geo.drag&&geo.drag.end) geo.drag.end();
   const mv=drag.moved; drag=null; // el último dibujo va sin arrastre: al soltar una barra, ensureType rehace el ajuste automático
   if(mv) draw();
@@ -1712,5 +1762,6 @@ function fieldSheet(kind){
 load();
 const fsDefault={conf:'const',leaky:'const',libre:'const',rec:'rec',step:'step',sup:'const'};
 if(!st.fs.type) st.fs.type=fsDefault[st.group];
-applyStatic(); renderAll();
+// un estado guardado que igual no se puede dibujar no deja la página sin abrir: se empieza con los ejemplos
+try{ applyStatic(); renderAll(); }catch(e){ console.error(e); fresh(st&&st.lang); applyStatic(); renderAll(); }
 }
