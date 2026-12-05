@@ -75,6 +75,24 @@ test('pozo imagen: sin lecturas incluidas después del tramo no se informa «sin
   assert.equal(c2.after,true); assert.equal(c2.ts,1); assert.equal(k.res().cells[3][1],'Barrera impermeable');
 });
 
+test('pozo imagen: un t* que quedó dentro del tramo («incluir todos», o fijado con las lecturas tardías excluidas) vuelve a la última lectura',()=>{
+  const {k,ds,o,m,P}=img(), fresh=k.res(), inc=()=>A.fire('side','click',{target:{closest:()=>({dataset:{act:'inc'}})}});
+  // tramo temprano [0,012; 0,04] d con t* = 0,3 d y una lectura excluida; «incluir todos» vuelve al tramo [0,1204; 0,9575] d, que deja ese t* adentro
+  let g=k.draw(900,600); g.geo.handles[0].set(0.012); g=k.draw(900,600); g.geo.handles[1].set(0.04); g=k.draw(900,600); g.geo.handles[2].set(0.3);
+  assert.equal(m.ts,0.3); g=k.draw(900,600); g.geo.picks[P.findIndex(p=>p.t===0.2)].toggle(); inc(); g=k.draw(900,600);
+  // antes: t* = 0,3 d, «—» en r′ y en el borde, y la nota de que ninguna lectura incluida queda después del tramo (había 13)
+  assert.deepEqual(o.off,[]); assert.equal(k.calc(ds,o,m).ts,40); assert.deepEqual(k.res(),fresh,'lo mismo que con el ejemplo recién cargado');
+  assert.equal(g.geo.handles[2].px,g.geo.F.X(40),'la barra de t* en la última lectura');
+  // con las lecturas posteriores a 0,7 d excluidas la barra de t* se detiene en 0,7 d, dentro del tramo: ahí la nota es cierta
+  o.off=P.filter(p=>p.t>0.7).map(p=>p.i); k.draw(900,600).geo.handles[2].set(30); assert.equal(m.ts,0.7);
+  g=k.draw(900,600); let c=k.calc(ds,o,m), r=k.res(); assert.deepEqual([c.ts,c.after],[0.7,false]); assert.match(r.calcT[1],/^Ninguna lectura incluida queda después del tramo/);
+  // al volver a incluirlas una por una, t* pasa a la última (antes quedaba en 0,7 d con la misma nota, falsa)
+  for(const p of P.filter(p=>p.t>0.7)) k.draw(900,600).geo.picks[P.indexOf(p)].toggle();
+  g=k.draw(900,600); c=k.calc(ds,o,m); r=k.res(); assert.deepEqual(o.off,[]);
+  assert.deepEqual([c.ts,c.after],[40,true]); near(c.ri,160.970767711223,1e-9,'r′ con t* = 40 d'); assert.deepEqual(r.cells.slice(2).map(x=>x[1]),['161 <small>m</small>','Barrera impermeable']);
+  assert.ok(!r.calcT.some(t=>t.startsWith('Ninguna lectura')),r.calcT[1]);
+});
+
 test('pozo imagen: el aviso de que ningún tramo sirve sugiere un límite de u mayor solo si las opciones lo tienen',()=>{
   let {k}=img(); assert.match(k.res().calcT[0],/ningún tramo .* Puede aceptar un límite de u mayor \(Opciones: validez de Jacob\)/,'ejemplo 15 con u < 0,01');
   // datos exactos de Theis con un borde de recarga a r′ = 40 m (r = 10 m, T = 500 m²/d, S = 1e-3) y el tramo 3,16e-4 a 1e-3 d:

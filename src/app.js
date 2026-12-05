@@ -538,8 +538,9 @@ K.imgdist={
   calc(ds,o,m){
     const j=jacobFit(ds,o,m); if(!j) return null;
     const P=tpts(ds,o,false).filter(p=>p.on).sort((a,b)=>a.t-b.t), Q=Qd(ds);
-    // t* no pasa de la última lectura incluida: más allá el descenso observado quedaría congelado
-    const ts=Math.min(m.ts,P.length?P[P.length-1].t:m.ts), sObs=Core.interpLog(P,ts), sLine=j.a+j.b*Math.log10(ts/tf(ds)), si=sObs-sLine;
+    // t* no pasa de la última lectura incluida: más allá el descenso observado quedaría congelado. Un t* guardado dentro del tramo (lo deja
+    // «incluir todos», que reinicia el tramo, o la barra con las lecturas tardías excluidas) vale como sin fijar: la última lectura incluida
+    const tOn=P.length?P[P.length-1].t:NaN, ts=m.ts>m.rg[1]*1.00001?Math.min(m.ts,tOn):tOn, sObs=Core.interpLog(P,ts), sLine=j.a+j.b*Math.log10(ts/tf(ds)), si=sObs-sLine;
     // after = false: ninguna lectura incluida queda después del tramo (exclusiones), t* cae dentro de él y sᵢ no mide el borde
     const after=ts>m.rg[1]*1.00001, none=!after||Math.abs(si)<Math.max(0.005,0.01*Math.abs(sObs));
     // sᵢ = Q/(4πT)·W(u′) con W completa: la forma logarítmica subestima r′ cuando u′ no es pequeño
@@ -554,7 +555,8 @@ K.imgdist={
     const P=tpts(ds,o,false); if(P.length<3) return empty(W,H,tr('msg.need3'));
     const m=mst(o,'imgdist'), ts=P.map(p=>p.t), tmin=Math.min(...ts), tmax=Math.max(...ts), lt=Math.log10(tmin), sp=Math.log10(tmax)-lt;
     if(!m.rg) m.rg=[10**(lt+0.3*sp),10**(lt+0.55*sp)];
-    if(!(m.ts>0)) m.ts=tmax;
+    // t* sin fijar o dentro del tramo (como en calc): la última lectura; se guarda, para que no reaparezca si luego se acorta el tramo
+    if(!(m.ts>m.rg[1]*1.00001)) m.ts=tmax;
     // t* efectivo: no pasa de la última lectura incluida (como en calc)
     const on=P.filter(p=>p.on), tOn=on.length?Math.max(...on.map(p=>p.t)):tmax, tsE=Math.min(m.ts,tOn);
     const c=K.imgdist.calc(ds,o,m);
