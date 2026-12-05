@@ -136,6 +136,34 @@ test('Hantush-Jacob: el nivel del aviso coincide con el r/L que se muestra, y k.
   A.I18N['k.hjbad'].forEach((t,i)=>assert.match(t,[/pueden quedar muy sobrestimados/,/may be strongly overestimated/,/podem ficar muito superestimados/][i]));
 });
 
+test('Cálculo para el informe: las constantes llevan el separador decimal del idioma, también con los avisos',()=>{
+  const s=A.st(), MK=['thiem','jdist','hj','deglee','dupuit','recline','reccurve'];
+  const all=lang=>{ const out=[]; s.lang=lang;
+    for(const mk of MK) for(let e=0;e<A.EXAMPLES[A.METHODS[mk].ds].length;e++) for(const [origin,leaky] of [[true,true],[false,false]]){
+      Object.assign(s.opt,{origin,leaky,res:'s',view:'abaco'}); const k=A.method(mk); A.example(e); k.draw(800,500); const r=k.res(); if(r) out.push(...r.calcT.map(l=>[`${mk} ${e+1}`,l]));
+    }
+    // con avisos: De Glee con L en su cota, Thiem-Dupuit con s ≥ H₀ y la curva de recuperación con r/L en su cota o en el pozo de bombeo
+    let k=A.method('deglee'), ds=A.example(0); ds.txt=tsv([[10,0.06],[30,0.15],[90,0.3],[200,0.5]]); k.draw(800,500); out.push(...k.res().calcT.map(l=>['deglee cota',l]));
+    k=A.method('dupuit'); ds=A.example(0); ds.txt=tsv([[5,23],[10,0.7],[30,0.42],[70,0.21]]); k.draw(800,500); out.push(...k.res().calcT.map(l=>['dupuit s ≥ H₀',l]));
+    s.opt.leaky=true; k=A.method('reccurve');
+    for(const [r,data] of [['30',THEIS30],['0,1',WELL01]]){ ds=A.example(2); Object.assign(ds,{tp:'1440',r,txt:tsv(data)}); k.draw(800,500); out.push(...k.res().calcT.map(l=>['reccurve r = '+r,l])); }
+    return out;
+  };
+  // cada línea pasa por el generador de PDF sin caracteres que no pueda escribir (saldrían como '?')
+  const pdfOk=l=>{ const d=PDF.create(); d.page(); d.font(false,8.6).text(15,20,l); return ![...Buffer.from(d.save('x')).toString('latin1').matchAll(/\(((?:[^()\\]|\\.)*)\) Tj/g)].some(m=>m[1].includes('?')); };
+  for(const lang of ['es','en','pt']){ const L=all(lang); assert.ok(L.length>25);
+    for(const [id,l] of L){ if(lang!=='en') assert.doesNotMatch(l,/\d\.\d/,`${lang} ${id}: ${l}`); assert.ok(pdfOk(l),`${lang} ${id}, PDF: ${l}`); }
+    for(const key of ['k.dgLhi','k.sD','k.rcbnd','k.rcS0','k.rcLlo','k.rcrw']){
+      const frag=A.I18N[key][['es','en','pt'].indexOf(lang)].split(/\{\d\}/).sort((a,b)=>b.length-a.length)[0].slice(0,20);
+      assert.ok(L.some(([,l])=>l.includes(frag)),`${lang}: falta el aviso ${key}`);
+    }
+  }
+  const es=all('es').map(x=>x[1]).join('\n'), en=all('en').map(x=>x[1]).join('\n');
+  for(const c of ['2,303·Q','2,25·T','r0/1,123']) assert.ok(es.includes(c),c);
+  for(const c of ['2.303·Q','2.25·T','r0/1.123']) assert.ok(en.includes(c),c);
+  s.lang='es';
+});
+
 test('Sin cuelgues con escalas no finitas: De Glee (vista de datos) con L o A infinitos y recuperación con tp = 1e300',()=>{
   // en un proceso aparte con tiempo límite, porque antes el bucle de marcas no terminaba (más de 8 s, la pestaña quedaba colgada)
   const code=`const {loadApp}=require(${JSON.stringify(path.join(__dirname,'helpers','load-app.js'))}); const A=loadApp(), s=A.st(); s.lang='es';

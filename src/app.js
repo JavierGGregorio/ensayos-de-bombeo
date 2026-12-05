@@ -608,7 +608,7 @@ K.imgdist={
 };
 
 // Distancia-descenso: Thiem, Jacob, Hantush-Jacob y Thiem-Dupuit
-function distPts(ds){ const off=ds.off||[]; return parse(ds.txt).filter(p=>p.a>0).map(p=>({r:p.a,s:p.b,i:p.i,on:!off.includes(p.i)})); }
+function distPts(ds){ const off=new Set(ds.off||[]); return parse(ds.txt).filter(p=>p.a>0).map(p=>({r:p.a,s:p.b,i:p.i,on:!off.has(p.i)})); }
 // En Thiem-Dupuit un descenso s ≥ H₀ es imposible (H₀² − h² deja de crecer con s): esos puntos no se ajustan ni se dibujan
 function distFit(ds){
   const v=M().v, H0=num(ds.D), P=distPts(ds).filter(p=>p.on&&(v!=='dupuit'||p.s<H0));
@@ -655,7 +655,7 @@ K.dist={
       cells.push([tr('r.T'),`${sig(T,3)} <small>m²/d</small>`]); lines.push([tr('r.T'),sig(T,3)+' m²/d']);
       h=`<h2>${esc(tr('k.t.'+v))} · ${esc(tr('reg.'+M().reg))}</h2>`;
       h+=`<p class="eq">T = 2${dec}303·Q / (2π·Δs) = 2${dec}303 · ${fmt(Q,1)} m³/d / (2π · ${sig(ds_,4)} m) = <b>${sig(T,3)} m²/d</b></p>`;
-      calcT.push(`T = 2.303·Q/(2·pi·ds) = 2.303·${fmt(Q,1)}/(2·pi·${sig(ds_,4)}) = ${sig(T,3)} m²/d`);
+      calcT.push(`T = ${fmt(2.303,3)}·Q/(2·pi·ds) = ${fmt(2.303,3)}·${fmt(Q,1)}/(2·pi·${sig(ds_,4)}) = ${sig(T,3)} m²/d`);
       if(v==='thiem'){
         cells.push([tr('r.R'),`${sig(f.r0,3)} <small>m</small>`]); lines.push([tr('r.R'),sig(f.r0,3)+' m']);
         h=h.replace('</h2>','</h2>'+`<p>${esc(tr('k.thiemfit',sig(ds_,4),sig(f.r0,3)))}</p>`);
@@ -671,7 +671,7 @@ K.dist={
           cells.push([tr('r.S'),sci(S,3)]); lines.push([tr('r.S'),sci(S,3)]);
           h+=`<p class="eq">S = 2${dec}25·T·t / r₀² = 2${dec}25 · ${sig(T,3)} · ${sig(t,4)} d / (${sig(f.r0,4)} m)² = <b>${sci(S,3)}</b></p>`;
           h+=`<p class="${ok?'ok':'bad'}">u = r²S/(4Tt) ≤ ${sci(umax,2)} ${ok?'<':'≥'} ${fmt(num(st.opt.ulim),2)}</p>`;
-          calcT.push(`S = 2.25·T·t/r0² = ${sci(S,3)}`);
+          calcT.push(`S = ${fmt(2.25,2)}·T·t/r0² = ${sci(S,3)}`);
         } else h+=`<p class="bad">${esc(tr('k.needt'))}</p>`;
         h=h.replace('</h2>','</h2>'+`<p>${esc(tr('k.hjfit',sig(ds_,4),sig(f.r0,3)).split(';')[0])}; r₀ = ${sig(f.r0,3)} m.</p>`);
       }
@@ -683,7 +683,7 @@ K.dist={
         h=h.replace('</h2>','</h2>'+`<p>${esc(tr('k.hjfit',sig(ds_,4),sig(f.r0,3)))}</p>`);
         h+=`<p class="eq">L = r₀/1${dec}123 = <b>${sig(L,3)} m</b> · c = L²/T = <b>${sig(c,3)} d</b></p>`;
         h+=`<p class="${lv?'bad':'ok'}">${esc(tr('k.hjok',sig(mx,2),tr(['k.hjgood','k.hjwarn','k.hjbad'][lv])))}</p>`;
-        calcT.push(`L = r0/1.123 = ${sig(L,3)} m; c = L²/T = ${sig(c,3)} d`);
+        calcT.push(`L = r0/${fmt(1.123,3)} = ${sig(L,3)} m; c = L²/T = ${sig(c,3)} d`);
         if(Dp>0){ cells.push([tr('r.Kp'),`${sci(Dp/c,3)} <small>m/d</small>`]); lines.push([tr('r.Kp'),sci(Dp/c,3)+' m/d']); h+=`<p>${esc(tr('k.kp',sig(Dp,3),sci(Dp/c,3)))}</p>`; }
       }
       if(D>0&&v!=='hj'){ cells.push([tr('r.K'),`${sig(T/D,3)} <small>m/d</small>`]); lines.push([tr('r.K'),sig(T/D,3)+' m/d']); }
@@ -790,7 +790,7 @@ K.deglee={
 };
 
 // Recuperación de Theis (recta) y ajuste de curva
-function recPts(ds){ const tp=num(ds.tp), off=ds.off||[]; return parse(ds.txt).filter(p=>p.a>0).map(p=>({tp:p.a,s:p.b,x:(tp+p.a)/p.a,i:p.i,on:!off.includes(p.i)})); }
+function recPts(ds){ const tp=num(ds.tp), off=new Set(ds.off||[]); return parse(ds.txt).filter(p=>p.a>0).map(p=>({tp:p.a,s:p.b,x:(tp+p.a)/p.a,i:p.i,on:!off.has(p.i)})); }
 // r2c: R² centrado (1 − RSS/TSS), el que se muestra; con la recta por (0, 0), el R² sin centrar (r2) se acerca a 1 aunque el ajuste sea malo
 function recFit(ds,m,origin=st.opt.origin){
   const P=recPts(ds).filter(p=>p.on&&p.s>0&&inR(p.x,m.rg)); if(P.length<(origin?1:2)) return null;
@@ -838,7 +838,7 @@ K.recline={
     if(fo&&ff) h+=`<p>${esc(tr('k.recboth',sig(fo.T,3),sig(ff.T,3),sig(ff.SS,3)))}</p>`;
     h+=`<p class="note">${esc(tr('k.reco'))} ${esc(tr('k.recnote'))}</p>`;
     cells.push([tr('r.rms'),`${sig(f.rms*1000,2)} <small>mm</small>`],[tr('r.n'),String(f.n)]); lines.push(['R²',fmt(f.r2c,4)],[tr('r.rms'),sig(f.rms*1000,2)+' mm'],[tr('r.n'),String(f.n)]);
-    const calcT=[O?`s' = ${sig(f.b,4)}·log10(t/t')  (${tr('t.orig')})`:`s' = ${sig(f.a,3)} + ${sig(f.b,4)}·log10(t/t')  (${tr('t.free')})`,`T = 2.303·Q/(4·pi·ds') = 2.303·${fmt(Q,1)}/(4·pi·${sig(f.b,4)}) = ${sig(f.T,3)} m²/d`];
+    const calcT=[O?`s' = ${sig(f.b,4)}·log10(t/t')  (${tr('t.orig')})`:`s' = ${sig(f.a,3)} + ${sig(f.b,4)}·log10(t/t')  (${tr('t.free')})`,`T = ${fmt(2.303,3)}·Q/(4·pi·ds') = ${fmt(2.303,3)}·${fmt(Q,1)}/(4·pi·${sig(f.b,4)}) = ${sig(f.T,3)} m²/d`];
     if(fo&&ff) calcT.push(tr('k.recboth',sig(fo.T,3),sig(ff.T,3),sig(ff.SS,3)));
     return {cells,lines,calc:h,calcT};
   },
