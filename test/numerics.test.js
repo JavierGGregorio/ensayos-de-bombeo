@@ -134,6 +134,26 @@ test('Wb y WbB con u subnormal: límites de Theis en vez de NaN (mpmath invertla
   near(C.WbB(1e-310,0.2),713.22416316325263,1e-12,'WbB con u subnormal en el dominio de la aplicación');
 });
 
+test('Wb y WbB con u diminuto: |q| sin subdesborde en Talbot e inversión exacta de argumento pequeño para u < 1e-300 (mpmath, Talbot a 60 dígitos)',()=>{
+  // 1e-300 ≤ u ≲ 1e-158: qr² + qi² se anulaba en Talbot (antes: de −1,3 % a −3,3 %)
+  for(const [u,rB,g,v] of [[1e-200,1e-100,1e4,459.7046018757368],[1e-170,1e-85,1e3,390.6270750042686],[1e-250,1e-120,1e2,570.4539370667686],
+    [1e-180,1e-95,1,413.8881010740017],[1.0000001e-300,1e-150,1e4,689.9631110972607]]) near(C.Wb(u,rB,g),v,1e-10,`Wb(${u}, ${rB}, ${g})`);
+  for(const [u,rB,v] of [[1e-200,1e-100,460.9840855683513],[1e-180,1e-95,437.7230307002105],[1e-160,1e-82,377.8558432821841],[1e-250,1e-130,598.9039872097937]])
+    near(C.WbB(u,rB),v,1e-10,`WbB(${u}, ${rB})`);
+  // u < 1e-300: la meseta 2·K0(r/B) con aD ≤ u < (r/B)² y las transiciones (antes: Theis con S, +1,6 % y +1,9 % en los dos primeros; hasta 5,5e-3 en el resto)
+  for(const [u,rB,g,v] of [[1e-305,1e-150,1e6,691.0322345435338],[1e-310,1e-152,1e10,700.2177563012505],[1e-302,1e-150,1e4,691.0097893728973],
+    [1e-303,1e-151,1e2,695.6033471453042],[5e-301,1e-150,1e4,690.4476279876463],[9.99e-301,1e-150,1e4,689.9638902736506],[1e-306,1e-155,1,704.0137977917452],
+    [2e-308,1e-151,1e4,698.7154057071225]]) near(C.Wb(u,rB,g),v,1e-13,`Wb(${u}, ${rB}, ${g})`);
+  for(const [u,rB,v] of [[1e-305,10**-152.5,702.7555203327262],[1e-305,1e-152,701.7361526161527],[1e-305,1e-153,704.8477461014976],[5e-301,1e-150,691.4512330086483],
+    [1e-310,1e-155,714.2684457976964],[1e-302,1e-152,700.2202297398744]]) near(C.WbB(u,rB),v,1e-13,`WbB(${u}, ${rB})`);
+  // Sy/S = ∞ es Hantush: W(u, β) = 2·K0(β) − E1(β²/4u), con β²/4y < 1e-300 en la integral que queda (besselk y e1 de mpmath; antes: Theis con S)
+  for(const [u,rB,v] of [[1e-305,1e-150,691.00739092953053],[1e-301,1e-150,690.98247601166026],[1e-310,1e-155,712.98895922502725]])
+    near(C.Wb(u,rB,Infinity),v,1e-13,`Wb(${u}, ${rB}, ∞)`);
+  // sin salto en u = 1e-300, donde empieza Talbot
+  for(const [rB,g] of [[1e-150,1e4],[1e-149,10],[1e-151,1],[1e-150,0.1]]){ const j=Math.abs(C.Wb(1e-300*(1-1e-12),rB,g)/C.Wb(1e-300,rB,g)-1); assert.ok(j<1e-11,`Wb en u = 1e-300, r/B = ${rB}, Sy/S = ${g}: ${j}`); }
+  for(const rB of [1e-150,1e-152]){ const j=Math.abs(C.WbB(1e-300*(1-1e-12),rB)/C.WbB(1e-300,rB)-1); assert.ok(j<1e-11,`WbB en u = 1e-300, r/B = ${rB}: ${j}`); }
+});
+
 /* ---------- Levenberg-Marquardt con cotas y covarianza ---------- */
 
 // Búsqueda inicial en malla de B con A óptimo en forma cerrada (como initType en app.js)

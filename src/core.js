@@ -35,7 +35,7 @@ function W(u){
   return h*Math.exp(-u);
 }
 
-// Bessel modificada I0 y K0. K0: desarrollos de Chebyshev de Cephes (k0.c, S. L. Moshier), error relativo < 1e-15 salvo en los
+// Bessel modificada I0 y K0. K0: desarrollos de Chebyshev de Cephes (k0.c, S. L. Moshier), error relativo < 1,2e-15 salvo en los
 // resultados subnormales (K0 < 2,2e-308, x > 705,3, que pierden cifras), continua en x = 2.
 // I0: serie (A&S 9.6.12), exacta, para |x| ≤ 2 (donde la usa K0); fuera de ese rango, que los cálculos no usan, A&S 9.8.1-9.8.2
 // (error relativo < 5e-7, con un salto relativo de 2e-9 en |x| = 2).
@@ -156,7 +156,8 @@ function talbot(u,a,c,b){
     const wr=TAL[j], wi=TAL[j+1], vr=TAL[j+2], vi=TAL[j+3], dr=1+ar*vr, di=ar*vi, dm=dr*dr+di*di; let qr, qi;
     if(b){ qr=b*dr/dm; qi=-b*di/dm; }
     else { const nr=1+cr0*vr, ni=cr0*vi, tr=(nr*dr+ni*di)/dm, ti=(ni*dr-nr*di)/dm; qr=r*(wr*tr-wi*ti); qi=r*(wr*ti+wi*tr); }
-    const mq=Math.sqrt(qr*qr+qi*qi), t=Math.sqrt((mq+Math.abs(qr))/2);
+    // |q|: qr² + qi² pierde cifras o se anula con |q| < 1,5e-154 (u ≲ 1e-158); con |q| < 1e-145 va hypot (más lenta; el resto queda igual)
+    const m2=qr*qr+qi*qi, mq=m2>1e-290?Math.sqrt(m2):Math.hypot(qr,qi), t=Math.sqrt((mq+Math.abs(qr))/2);
     if(qr>=0) K0c(t,qi/(2*t)); else K0c(Math.abs(qi)/(2*t),qi<0?-t:t);
     s+=TAL[j+4]*KR-TAL[j+5]*KI;
   }
@@ -176,7 +177,10 @@ function Wb(u,rB,g){
   if(u>700) return 0;
   const b2=rB*rB, aD=b2/g;
   if(aD>1e90*u) return W(u*(1+g)); // u ≪ aD: Theis con S + Sy (y sin desbordes en Talbot)
-  if(u<1e-300) return W(aD>u?u*(1+g):u); // u < 1e-300 (con u subnormal y formas absurdas Talbot da NaN o pierde cifras): Theis con S + Sy, o con S si aD < u
+  // u < 1e-300 (con u subnormal y formas absurdas Talbot da NaN o pierde cifras): ahí aD < 1e-210 y, salvo Sy/S > 1e190, también (r/B)², así que
+  // con K0 de argumento pequeño la inversión es exacta: W(u·(1+g)) + W(aD/4u) − W((aD+(r/B)²)/4u) va de Theis con S a la meseta 2·K0(r/B) y a
+  // Theis con S + Sy; con Sy/S = ∞, Hantush: 2·K0(r/B) − W((r/B)²/4u). x = (r/B)²/4u sin (r/B)², que se anula para r/B < 1e-162
+  if(u<1e-300){ const x=(rB/(2*Math.sqrt(u)))**2; return g===Infinity?2*K0(rB)-W(x):W(u*(1+g))+W(x/g)-W(x+x/g); }
   if(u<3||aD+b2>100*u) return Math.max(0,talbot(u,aD,aD+b2,0));
   let s=0;
   for(const [x,w] of GLA){
@@ -193,7 +197,9 @@ function WbB(u,rB){
   if(!(u>0)) return u===0?Infinity:NaN;
   if(!(rB>0)) return rB===rB?W(u):NaN;
   const b2=rB*rB;
-  if(u<1e-300) return b2>u?W(u):2*K0(rB); // u < 1e-300 (con u subnormal Talbot da NaN o pierde cifras): Theis con Sy, o la meseta inicial si (r/B)² < u
+  // u < 1e-300 (con u subnormal Talbot da NaN o pierde cifras): con K0 de argumento pequeño la inversión es exacta, W(u) + W((r/B)²/4u), de la meseta
+  // 2·K0(r/B) a Theis con Sy (con r/B no pequeño, (r/B)²/4u es enorme y queda W(u), el límite exacto); (r/B)²/4u sin (r/B)², como en Wb
+  if(u<1e-300) return W(u)+W((rB/(2*Math.sqrt(u)))**2);
   return b2>1e90*u?W(u):Math.max(0,talbot(u,b2,0,b2));
 }
 
