@@ -118,10 +118,15 @@ function parse(txt){
   if(out.skip.length) say(tr('msg.skip',out.skip.length,out.skip[0],lines[out.skip[0]-1].trim().replace(/\s+/g,' ').slice(0,40)));
   return out;
 }
-// Con la corrección de Jacob (corr y D > 0) se omiten los puntos con s ≥ D, que no tienen sentido físico (ver Core.corrLibre)
+// Con la corrección de Jacob (corr y D > 0) se omiten los puntos con s ≥ D, que no tienen sentido físico (ver Core.corrLibre).
+// Las últimas 4 series quedan en memoria (clave: texto, unidad de tiempo, D y puntos excluidos), porque un redibujo pide la misma
+// serie varias veces: cada llamada devuelve un arreglo nuevo, pero los puntos son compartidos y no se deben modificar.
+const TC=[];
 function tpts(ds,o,corr){
-  const D=corr?num(ds.D):NaN, off=new Set(o.off||[]), f=tf(ds);
-  return parse(o.txt).map(p=>({t:p.a,s:D>0?Core.corrLibre(p.b,D):p.b,raw:p.b,i:p.i,on:!off.has(p.i),td:p.a/f})).filter(p=>p.t>0&&!isNaN(p.s));
+  const txt=String(o.txt||''), D=corr?num(ds.D):NaN, f=tf(ds), k=f+'|'+D+'|'+JSON.stringify(o.off||[]);
+  let e=TC.find(e=>e.txt===txt&&e.k===k);
+  if(!e){ const off=new Set(o.off||[]); e={txt,k,v:parse(txt).map(p=>({t:p.a,s:D>0?Core.corrLibre(p.b,D):p.b,raw:p.b,i:p.i,on:!off.has(p.i),td:p.a/f})).filter(p=>p.t>0&&!isNaN(p.s))}; TC.unshift(e); TC.length=Math.min(TC.length,4); }
+  return e.v.slice();
 }
 const inR=(v,rg)=>!rg||(v>=rg[0]*0.99999&&v<=rg[1]*1.00001);
 function toggle(h,i){ const s=new Set(h.off||[]); s.has(i)?s.delete(i):s.add(i); h.off=[...s]; }
