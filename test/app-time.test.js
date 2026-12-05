@@ -193,3 +193,155 @@ test('Boulton en pantalla angosta: sin la línea de leyenda r/B · Sy/S',()=>{
 test('semilogTime (código muerto) ya no está',()=>{
   assert.ok(!fs.readFileSync(path.join(__dirname,'..','src','app.js'),'utf8').includes('semilogTime'));
 });
+
+// ---------- Estado de los ajustes de las curvas tipo: unidad de tiempo, barras, puntos, 'Incluir todos', D y opciones ----------
+// Por los manejadores reales (puntero, campos, botones) en otra instancia de la aplicación, con el gráfico de 800×500.
+// Referencias: ajustes por mínimos cuadrados con scipy (least_squares sobre E1) de los datos de los ejemplos, y datos exactos de
+// Walton (integral de Hantush con mpmath) y de Boulton (inversión de Talbot con mpmath) con un dato anómalo.
+const U=loadApp(); U.els.plot.clientWidth=800; U.els.plot.clientHeight=500;
+const uk=()=>U.K[U.METHODS[U.st().method].kind], uo=()=>U.obsOf(U.DS()), um=()=>uo().m[U.st().method];
+const ptr=(type,x,y)=>U.fire('plot',type,{clientX:x,clientY:y,pointerId:1});
+const geo=()=>uk().draw(800,500).geo; // la geometría del último dibujo (mismo tamaño y estado)
+const tap=p=>{ ptr('pointerdown',p.px,p.py); ptr('pointerup',p.px,p.py); };
+const field=(k,value,ok)=>U.fire('side','change',{target:{dataset:ok?{ok:k}:{k},value,tagName:'SELECT'}});
+const setOpt=(k,v)=>U.fire('side','change',{target:{dataset:{o:k},value:v,checked:v,type:typeof v==='boolean'?'checkbox':'select-one',tagName:'INPUT'}});
+const inc=()=>U.fire('side','click',{target:{closest:()=>({dataset:{act:'inc'}})}});
+const fitBtn=()=>U.fire('bFit','click',{});
+// cuenta los ajustes (Core.fitType) hechos por f
+const fits=f=>{ const c=U.Core, f0=c.fitType; let n=0; c.fitType=(...a)=>{ n++; return f0(...a); }; try{ f(); }finally{ c.fitType=f0; } return n; };
+// arrastre en n pasos; devuelve los ajustes hechos durante los movimientos y el estado visto en el último (antes de soltar)
+function drag(x0,x1,y,n=8){ let seen; ptr('pointerdown',x0,y); const nm=fits(()=>{ for(let k=1;k<=n;k++) ptr('pointermove',x0+(x1-x0)*k/n,y); }); seen={A:um().A,B:um().B,r:uk().res()}; ptr('pointerup',x1,y); return {nm,seen}; }
+// arrastra la curva (ajuste manual) desde un lugar alejado de las barras
+function dragCurve(){ const g=geo(), hx=g.handles.map(h=>h.px); let x=g.F.L+40; while(hx.some(h=>Math.abs(h-x)<30)) x+=20; drag(x,x+25,g.F.T+g.F.ph*0.6,4); assert.equal(um().auto,false); }
+function useEx(mk,o={}){ const s=U.st(); s.lang='es'; Object.assign(s.opt,{res:o.res||'s',fix:false,view:o.view||'abaco',deriv:false}); U.method(mk); const ds=U.example(0); ds.obs.forEach(ob=>ob.m={}); ds.act=o.act||0; U.draw(); return ds; }
+function useSyn(mk,d,r,txt,o={}){ const ds=useEx(mk,o); Object.assign(ds,{Q:'1000',Qu:'1',D:'',Dp:'',act:0},d); ds.obs=[{name:'X',r:String(r),txt,off:[],m:{}}]; U.draw(); return ds; }
+const uTS=()=>{ const ds=U.DS(), m=um(), T=U.Qd(ds)/(4*Math.PI*m.A); return {T,S:4*T*m.B/U.num(uo().r)**2}; };
+const cell=(r,lab)=>(r.lines.find(l=>l[0]===lab)||[])[1];
+const note=r=>r.calc.includes('Ajuste automático')?'auto':r.calc.includes('Ajuste manual.')?'manual':'';
+const near=(id,ref,tT,tS)=>{ const q=uTS(); rel(q.T,ref[0],tT,id+' T'); rel(q.S,ref[1],tS??tT,id+' S'); };
+const xAt=(t,view)=>{ const g=geo(); return g.F.X(view==='abaco'?t/(um().B*U.tf(U.DS())):t); }; // píxel del tiempo t (unidad del usuario)
+// Walton: T = 500 m²/d, S = 10⁻⁴, r = 30 m, r/L = 0,3, Q = 1000 m³/d (t en d, s en m)
+const WT=[0.0001,0.000132035,0.000174333,0.000230181,0.00030392,0.000401281,0.000529832,0.000699564,0.000923671,0.00121957,0.00161026,0.00212611,0.00280722,0.00370651,
+  0.0048939,0.00646167,0.00853168,0.0112648,0.0148735,0.0196383,0.0259294,0.034236,0.0452035,0.0596846,0.0788046,0.10405,0.137382,0.181393,0.239503,0.316228];
+const WS=[0.096736689,0.12493372,0.15537723,0.18730836,0.21996426,0.25258467,0.28440917,0.31467475,0.34262389,0.36753277,0.38876809,0.40587475,0.41868321,0.42740279,
+  0.43264534,0.43532503,0.436433,0.4367804,0.43685639,0.4368668,0.43686758,0.43686761,0.43686761,0.43686761,0.43686761,0.43686761,0.43686761,0.43686761,0.43686761,0.43686761];
+// Boulton: T = 300 m²/d, S = 2·10⁻³, r/B = 0,6, Sy/S = 30, r = 25 m, Q = 800 m³/d (t en min, s en m)
+const BT=[0.2,0.2999,0.4496,0.6742,1.011,1.516,2.273,3.408,5.109,7.661,11.49,17.22,25.83,38.72,58.06,87.06,130.5,195.7,293.5,440.0,659.8,989.2,1483.0,2224.0,3335.0,5000.0];
+const BS=[1.381944e-05,0.0002394321,0.001772843,0.007394244,0.0208075,0.0445736,0.07875104,0.1210381,0.1676051,0.2140642,0.2560729,0.2900832,0.3145583,0.3303675,
+  0.3410922,0.3512782,0.3646032,0.3835674,0.4102752,0.4468049,0.4949473,0.5552073,0.6262556,0.7050276,0.7878865,0.8723756];
+const txtOf=(t,s,k,f)=>t.map((x,i)=>x+'\t'+(i===k?s[i]*f:s[i])).join('\n');
+
+test('cambio de unidad de tiempo: las curvas tipo siguen sobre los datos (S como un nuevo ajuste) y vuelven al revertir',()=>{
+  // Theis exacto (serie de W, u < 1) con T = 500 m²/d, S = 2·10⁻⁴, r = 30 m y los tiempos en segundos, pero con la unidad en minutos:
+  // el ajuste da S 60 veces mayor; al pasar a segundos S debe ser 2,00·10⁻⁴ (antes quedaba 0,0120 con RMS de 518 mm hasta Ajustar)
+  const W=u=>{ let s=-0.5772156649015329-Math.log(u), t=1; for(let n=1;n<60;n++){ t*=-u/n; s-=t/n; } return s; };
+  const txt=Array.from({length:31},(_,k)=>{ const t=10*10**(k*4/30); return t.toPrecision(8)+'\t'+(1000/(4*Math.PI*500)*W(900*2e-4/(4*500*t/86400))).toPrecision(8); }).join('\n');
+  for(const view of ['abaco','data']){
+    useSyn('theis',{Tu:'1440'},30,txt,{view}); const S0=uTS().S; rel(S0,60*2e-4,1e-3,'S con la unidad equivocada');
+    field('Tu','86400'); near(view+' min → s',[500,2e-4],1e-4,1e-3); const r=uk().res();
+    assert.ok(U.num(cell(r,'Error RMS').replace(' mm',''))<0.01,cell(r,'Error RMS')); assert.equal(note(r),'auto'); assert.match(r.lines[1][1],/ ± /);
+    field('Tu','1440'); rel(uTS().S,S0,1e-12,view+' s → min');
+    // un ajuste manual se reescala igual y sigue manual
+    dragCurve(); const q=uTS(); field('Tu','86400'); rel(uTS().S,q.S/60,1e-12,view+' manual S'); rel(uTS().T,q.T,1e-12,view+' manual T'); assert.equal(note(uk().res()),'manual');
+  }
+  // P30 ajustado en 0,1-20 min y luego la unidad pasa a segundos: el tramo y los puntos no cambian (scipy: T = 374,85, S = 1,8637·10⁻⁴/60)
+  for(const view of ['abaco','data']){
+    useEx('theis',{view}); drag(geo().handles[1].px,xAt(20,view),300); fitBtn(); field('Tu','86400');
+    near(view+' P30 0,1-20 → s',[374.85,1.8637e-4/60],2e-3); const r=uk().res();
+    assert.equal(cell(r,'Puntos usados'),'18'); assert.equal(cell(r,'Tramo de ajuste'),'0,100 – 20,0 s'); assert.equal(note(r),'auto');
+  }
+  // Walton (ejemplo en días), Boulton y Theis corregido (en minutos): S se divide por 86 400 o por 60 y coincide con un nuevo ajuste
+  for(const mk of ['walton','boulton','theisL']){
+    useEx(mk); const S0=uTS().S, q=U.tf(U.DS())/86400; field('Tu','86400'); const S1=uTS().S; rel(S1,S0*q,1e-12,mk+' S reescalado');
+    fitBtn(); rel(uTS().S,S1,1e-6,mk+' Ajustar');
+  }
+});
+
+test('barras del tramo: el ajuste automático se rehace al soltar la barra, no en cada movimiento; uno manual no cambia',()=>{
+  // P30 (Q = 9,12 L/s, r = 30 m): barra derecha a 20 min → scipy T = 374,85, S = 1,8637·10⁻⁴ con 18 puntos (antes quedaban
+  // T = 480 y S = 1,13·10⁻⁴ del ajuste con los 34 puntos, rotulados como ajuste automático del tramo nuevo)
+  for(const view of ['abaco','data']){
+    useEx('theis',{view}); const m=um(), A0=m.A, B0=m.B;
+    const {nm,seen}=drag(geo().handles[1].px,xAt(20,view),300);
+    assert.equal(nm,0,'ajustes durante el arrastre'); assert.ok(seen.A===A0&&seen.B===B0,'el ajuste no cambia mientras se arrastra');
+    assert.ok(!/ ± /.test(seen.r.lines[1][1])&&note(seen.r)==='','mientras se arrastra no se rotula como ajuste automático ni lleva ±');
+    rel(m.rg[1],20,0.01,view+' la barra queda bajo el puntero');
+    near(view+' barra a 20 min',[374.85,1.8637e-4],2e-3); const r=uk().res();
+    assert.equal(cell(r,'Puntos usados'),'18'); assert.equal(note(r),'auto'); assert.match(r.lines[0][1],/ ± /);
+    // con un ajuste manual la barra solo cambia la selección
+    useEx('theis',{view}); dragCurve(); const a=um().A, b=um().B; drag(geo().handles[1].px,xAt(20,view),300);
+    assert.ok(um().A===a&&um().B===b); assert.equal(cell(uk().res(),'Puntos usados'),'18'); assert.equal(note(uk().res()),'manual');
+  }
+  // Walton exacto con los 4 últimos descensos un 20 % altos: con la barra en 0,1 d se recuperan T, S y r/L
+  for(const res of ['s','log']){
+    useSyn('walton',{Tu:'1'},30,WT.map((t,i)=>t+'\t'+WS[i]*(i>=26?1.2:1)).join('\n'),{view:'data',res}); drag(geo().handles[1].px,xAt(0.1,'data'),300);
+    near('Walton barra '+res,[500,1e-4],1e-4); rel(um().sh[0],0.3,1e-4,'r/L');
+  }
+});
+
+test('puntos tocados: el ajuste automático se rehace (Theis, Walton, Boulton, y al abrir Theis tras excluir en Jacob); uno manual no cambia',()=>{
+  // P30 sin los 5 últimos puntos: scipy T = 452,42, S = 1,3193·10⁻⁴ con 29 puntos (antes 480 y 1,13·10⁻⁴)
+  for(const view of ['abaco','data']){
+    useEx('theis',{view}); for(let k=0;k<5;k++){ const pk=geo().picks; tap(pk[pk.length-1-k]); }
+    assert.deepEqual(uo().off.slice().sort((a,b)=>a-b),[29,30,31,32,33]);
+    near(view+' P30 sin 5',[452.42,1.3193e-4],2e-3); assert.equal(cell(uk().res(),'Puntos usados'),'29'); assert.equal(note(uk().res()),'auto');
+    useEx('theis',{view}); dragCurve(); const a=um().A, b=um().B; tap(geo().picks[33]);
+    assert.ok(um().A===a&&um().B===b&&uo().off.includes(33)); assert.equal(note(uk().res()),'manual');
+  }
+  // Walton exacto con un descenso un 15 % alto (antes T = 444 o 475 m²/d) y Boulton exacto con uno un 10 % alto (r/B y Sy/S
+  // quedaban del 1,5 al 4,3 % y del 4 al 9 % corridos): al tocarlo se recuperan los parámetros con que se generaron los datos
+  for(const view of ['abaco','data']) for(const res of ['s','log']){
+    useSyn('walton',{Tu:'1'},30,txtOf(WT,WS,10,1.15),{view,res}); assert.ok(Math.abs(uTS().T/500-1)>0.03);
+    tap(geo().picks[10]); near(`Walton ${view} ${res}`,[500,1e-4],1e-4); rel(um().sh[0],0.3,1e-4,'r/L');
+    useSyn('boulton',{Q:'800',Tu:'1440'},25,txtOf(BT,BS,18,1.1),{view,res}); assert.ok(Math.abs(um().sh[1]/30-1)>0.03);
+    tap(geo().picks[18]); assert.deepEqual(uo().off,[18]); near(`Boulton ${view} ${res}`,[300,2e-3],1e-3); rel(um().sh[0],0.6,1e-3,'r/B'); rel(um().sh[1],30,1e-3,'Sy/S');
+  }
+  // puntos excluidos en Cooper-Jacob (mismo pozo): Theis se rehace al abrirlo. P30 sin los puntos 3 y 7: scipy 485,39 y 1,0600·10⁻⁴
+  useEx('theis'); U.method('jacob'); U.draw(); for(const i of [3,7]) tap(geo().picks[i]); assert.deepEqual(uo().off,[3,7]);
+  U.fire('methods','click',{target:{closest:()=>({dataset:{m:'theis'}})}});
+  near('Theis tras Jacob',[485.39,1.0600e-4],2e-3); assert.equal(cell(uk().res(),'Puntos usados'),'32'); assert.equal(note(uk().res()),'auto');
+});
+
+test("'Incluir todos' rehace el ajuste automático con todos los puntos y deja el manual",()=>{
+  // P30 ajustado en 0,1-20 min sin los puntos 2 y 5 (Ajustar), y luego 'Incluir todos': scipy T = 480,45, S = 1,1250·10⁻⁴ con 34 puntos
+  for(const view of ['abaco','data']){
+    useEx('theis',{view}); drag(geo().handles[1].px,xAt(20,view),300); tap(geo().picks[2]); tap(geo().picks[5]); fitBtn();
+    assert.equal(cell(uk().res(),'Puntos usados'),'16'); inc();
+    near(view+' inc',[480.45,1.1250e-4],2e-3); const r=uk().res();
+    assert.equal(cell(r,'Puntos usados'),'34'); assert.equal(cell(r,'Tramo de ajuste'),'0,100 – 830 min'); assert.equal(note(r),'auto');
+    useEx('theis',{view}); tap(geo().picks[2]); dragCurve(); const a=um().A, b=um().B; inc(); assert.ok(um().A===a&&um().B===b&&!uo().off.length); assert.equal(note(uk().res()),'manual');
+  }
+});
+
+test('Theis corregido: al cambiar D se rehace el ajuste automático (y K = T/D usa el T nuevo)',()=>{
+  // ejemplo 6 (P25, Q = 50 m³/h, r = 25 m) con s′ = s − s²/(2D); scipy: sin D 1052,44 y 0,11872; D = 1,2 m 1342,40 y 0,10703;
+  // D = 8 m 1088,93 y 0,11728; D = 15 m 1071,64 y 0,11796 (antes quedaba el ajuste con el D anterior: 1052 con D = 1,2 m)
+  useEx('theisL'); field('D',''); near('sin D',[1052.44,0.11872],2e-3);
+  for(const [D,T,S] of [['1,2',1342.40,0.10703],['8',1088.93,0.11728],['15',1071.64,0.11796]]){
+    field('D',D); near('D = '+D,[T,S],2e-3); const r=uk().res(); assert.equal(note(r),'auto');
+    assert.equal(cell(r,'Permeabilidad K'),U.sig(uTS().T/U.num(D),3)+' m/d');
+  }
+  dragCurve(); const a=um().A, b=um().B; field('D','8'); assert.ok(um().A===a&&um().B===b); assert.equal(note(uk().res()),'manual');
+  // en Theis sin corrección D solo da K: el ajuste no se rehace
+  useEx('theis'); const m=um(), A0=m.A; assert.equal(fits(()=>field('D','20')),0); assert.equal(m.A,A0); assert.equal(note(uk().res()),'auto');
+});
+
+test('modo de residuos y forma fija: los ajustes automáticos de cada pozo siguen las opciones; los manuales no cambian',()=>{
+  // P30 en log s: scipy 460,81 y 1,3686·10⁻⁴; P90 ajustado antes en s (501,03) debe pasar a log s (scipy 396,51 y 3,0322·10⁻⁴)
+  useEx('theis'); field('act','1'); near('P90 en s',[501.03,2.0378e-4],2e-3); field('act','2'); dragCurve(); const m215=um(), a=m215.A, b=m215.B;
+  field('act','0'); setOpt('res','log'); near('P30 en log s',[460.81,1.3686e-4],2e-3); assert.match(uk().res().calc,/Ajuste automático \(residuos en log s\)/);
+  field('act','1'); near('P90 en log s',[396.51,3.0322e-4],2e-3); assert.match(uk().res().calc,/Ajuste automático \(residuos en log s\)/);
+  field('act','2'); assert.ok(m215.A===a&&m215.B===b); assert.equal(note(uk().res()),'manual');
+  field('act','0'); setOpt('res','s'); near('P30 en s',[480.45,1.1250e-4],2e-3);
+  // forma fija en Walton (P90): mismos A, B y r/L, sin el intervalo de L y c (la forma no se ajusta); al desmarcarla vuelve
+  useEx('walton',{act:2}); const m=um(), v=[m.A,m.B,m.sh[0]]; assert.ok(uk().res().calc.includes('Intervalo aproximado'));
+  setOpt('fix',true); [m.A,m.B,m.sh[0]].forEach((x,i)=>rel(x,v[i],1e-8,'forma fija')); assert.ok(!uk().res().calc.includes('Intervalo aproximado')&&note(uk().res())==='auto');
+  setOpt('fix',false); assert.ok(uk().res().calc.includes('Intervalo aproximado'));
+});
+
+test('caudal, su unidad y r: T y S se recalculan con los valores actuales, sin rehacer el ajuste',()=>{
+  // A y B no dependen de Q ni de r: T = Q/(4πA) y S = 4TB/r² se calculan al mostrar (r reinicia los ajustes del pozo, como antes)
+  useEx('theis'); const m=um(), q0=uTS(); assert.equal(fits(()=>field('Q','18,24')),0);
+  rel(uTS().T,2*q0.T,1e-12,'T con 2Q'); rel(uTS().S,2*q0.S,1e-12,'S con 2Q'); assert.equal(note(uk().res()),'auto');
+  field('Qu','24'); rel(uTS().T,2*q0.T*24/86.4,1e-12,'T en m³/h'); field('r','60',true); rel(uTS().S,2*q0.S*24/86.4/4,1e-6,'S con r = 60 m'); assert.ok(um()!==m);
+});
