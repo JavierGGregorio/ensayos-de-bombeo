@@ -57,6 +57,21 @@ test('Boulton: el ajuste automático no queda en mínimos locales de la cota',()
   }
 });
 
+test('Boulton: casos de referencia calculados con la inversión de Talbot',()=>{
+  // descensos de Boulton por inversión numérica de Talbot (independiente de Core.Wb; revisión de acuífero libre): T = 500 m²/d,
+  // Sy = 0,1, r = 20 m, Q = 1000 m³/d, 28 lecturas de 0,5 a 4320 min. Un solo arranque terminaba con r/B = 0,001 y Sy/S = 1:
+  // T = 548 y 1338 m²/d (r/B = 2, Sy/S = 10, en s y en log s) y 2325 m²/d (r/B = 3, Sy/S = 100, en log s)
+  const tm=[0.5,0.75,1,1.5,2,3,4,5,7,10,15,20,30,40,50,70,100,150,200,300,400,500,700,1000,1500,2000,3000,4320];
+  const CASOS=[[2,10,0.01,['s','log'],[6.4849e-05,0.000587532,0.00183173,0.0058953,0.0106973,0.0193902,0.0258814,0.0305793,0.0368063,0.0427531,0.050337,0.0573413,
+    0.070852,0.0838173,0.096238,0.119475,0.150586,0.194019,0.229363,0.283916,0.324961,0.357715,0.408183,0.462685,0.525482,0.57041,0.634088,0.691604]],
+  [3,100,0.001,['log'],[0.0109712,0.0116941,0.0121076,0.0128639,0.0136189,0.01514,0.0166747,0.018222,0.0213494,0.026107,0.0341522,0.04226,0.0583812,0.0740668,
+    0.0891017,0.116896,0.152987,0.201105,0.238739,0.295222,0.33703,0.370174,0.421031,0.475787,0.538762,0.583771,0.647528,0.70509]]];
+  for(const [rB,g,S,modes,sv] of CASOS) for(const res of modes){
+    const {ds,ob}=syn('boulton',tm.map((t,i)=>({t:t/1440,s:sv[i]})),20,{res}), m=A.ensureType(ds,ob), q=TS(ds,ob,m), id=`r/B = ${rB}, Sy/S = ${g}, ${res}:`;
+    rel(q.T,500,1e-3,id+' T'); rel(q.S,S,1e-3,id+' S'); rel(m.sh[0],rB,1e-3,id+' r/B'); rel(m.sh[1],g,1e-3,id+' Sy/S');
+  }
+});
+
 test('Walton: arranques extra cuando se llega al tope de iteraciones',()=>{
   // datos exactos con r/L = 1 en una ventana corta: un solo arranque llegaba al tope de 150 iteraciones con r/L = 0,12
   const T=500,S=1e-4,r=30,B=r*r*S/(4*T),Aw=1000/(4*Math.PI*T);
