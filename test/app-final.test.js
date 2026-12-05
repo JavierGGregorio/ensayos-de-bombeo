@@ -37,3 +37,42 @@ test('registradores de más de 120 000 filas: el dibujo, los resultados y la car
     if(mk==='theis') assert.equal(r.lines.find(l=>l[0]==='Puntos usados')[1],String(rows.filter(r=>+r[1]>0).length));
   }
 });
+
+// app.js completo, también su inicio (load, applyStatic, renderAll), con un estado guardado; devuelve los elementos y lo guardado
+function boot(stored,core){
+  const fs=require('fs'), path=require('path'), src=fs.readFileSync(path.join(__dirname,'..','src','app.js'),'utf8'), els={};
+  const mk=id=>({id,dataset:{},style:{},hidden:false,innerHTML:'',textContent:'',value:'',clientWidth:id==='plot'?800:0,clientHeight:id==='plot'?500:0,options:[],className:'',listeners:{},
+    classList:{toggle(){},add(){},remove(){},contains(){ return false; }},addEventListener(t,f){ (this.listeners[t]=this.listeners[t]||[]).push(f); },setAttribute(){},getAttribute(){ return null; },
+    querySelector(){ return null; },querySelectorAll(){ return []; },focus(){},click(){},appendChild(){},remove(){},closest(){ return null; },setPointerCapture(){},
+    getBoundingClientRect(){ return {left:0,top:0,width:this.clientWidth,height:this.clientHeight}; }});
+  const document={getElementById:id=>els[id]||(els[id]=mk(id)),querySelectorAll:()=>[],querySelector:()=>null,createElement:()=>mk('_'),createElementNS:()=>mk('_'),addEventListener(){},activeElement:null,documentElement:mk('html'),body:mk('body')};
+  const store={'ebombeo-v3':stored}, localStorage={getItem:k=>store[k]??null,setItem(k,v){ store[k]=v; }};
+  new Function('document','localStorage','window','navigator','ResizeObserver','Core','I18N','EXAMPLES','setTimeout','clearTimeout','console',src)(document,localStorage,{addEventListener(){}},{language:'es'},class{ observe(){} },core||C,A.I18N,A.EXAMPLES,()=>0,()=>{},{error(){},log(){}});
+  return {els,store:JSON.parse(store['ebombeo-v3'])};
+}
+const BAD=/NaN|undefined|Infinity|\[object /;
+// estado guardado (como lo deja la aplicación) con cambios
+function stateWith(f){ const B=loadApp(); const s=JSON.parse(JSON.stringify(B.st())); f(s); return JSON.stringify(s); }
+
+test('estado guardado o archivo de proyecto inválido: se valida al cargarlo, un archivo que falla deja el proyecto y la página siempre abre',async()=>{
+  // conf.time sin pozos: cada carga de la página lanzaba «reading 'r'» hasta borrar los datos del sitio; ahora ese conjunto vuelve al
+  // ejemplo y los demás quedan como estaban
+  const b=boot(stateWith(s=>{ s.ds['conf.time'].obs=[]; s.ds['leaky.time'].obs[0].name='Mío'; }));
+  assert.ok(b.store.ds['conf.time'].obs.length>0&&b.store.ds['leaky.time'].obs[0].name==='Mío');
+  assert.match(b.els.readout.innerHTML,/m²\/d/); assert.ok(!BAD.test(b.els.readout.innerHTML+b.els.calc.innerHTML+b.els.plot.innerHTML));
+  // un estado que igual no se puede dibujar (aquí, una falla inyectada en la curva de Theis) empieza con los ejemplos en vez de romper la carga
+  let n=0; const core={...C,TYPE:{...C.TYPE,theis:{...C.TYPE.theis,f:(u,sh)=>{ if(!n++) throw new Error('falla'); return C.TYPE.theis.f(u,sh); }}}};
+  const b2=boot(stateWith(s=>{ s.ds['conf.time'].obs[0].name='Otro'; }),core);
+  assert.ok(n>1&&b2.store.ds['conf.time'].obs[0].name!=='Otro'); assert.match(b2.els.readout.innerHTML,/m²\/d/);
+  // archivo de proyecto con entradas inválidas: pozo activo −3 en Walton, tramo [null, 3] en Jacob, t* de texto en el pozo imagen, un pozo
+  // sin datos ni r, conjuntos de recuperación y escalonado vacíos, puntos excluidos que no son una lista: se abre y todo se dibuja
+  const f=JSON.parse(stateWith(s=>{ s.ds['leaky.time'].act=-3; s.ds['conf.time'].obs[0].m={jacob:{rg:[null,3]}}; s.ds['bar.time'].obs[0].m={imgdist:{rg:[1,10],ts:'x'}};
+    s.ds['conf.time'].obs.push({name:'P9'}); s.ds.rec={}; s.ds.step={}; s.ds['leaky.dist'].off=7; s.method='walton'; s.group='leaky'; }));
+  const open=async j=>{ A.els.iFile.files=[{text:async()=>j}]; await A.els.iFile.listeners.change[0](); };
+  await open(JSON.stringify(f)); assert.equal(A.els.msg.textContent,'Proyecto abierto.');
+  const s=A.st(); assert.equal(s.ds['leaky.time'].act,0); assert.deepEqual(s.ds['leaky.dist'].off,[]); const p9=s.ds['conf.time'].obs.at(-1); assert.ok(p9.name==='P9'&&p9.txt===''&&p9.r===''&&Array.isArray(p9.off));
+  for(const mk of Object.keys(A.METHODS)) for(const view of ['abaco','data']){ s.opt.view=view; const k=A.method(mk); const o=k.draw(800,500), r=k.res();
+    assert.ok(!BAD.test(o.svg+(r?JSON.stringify([r.cells,r.calc,r.calcT]):'')),`${mk} ${view}`); }
+  // un archivo que no se puede leer deja el proyecto que estaba
+  const before=A.st(); await open('{"v":3,"ds":'); assert.equal(A.els.msg.textContent,'El archivo no es un proyecto válido.'); assert.equal(A.st(),before);
+});
