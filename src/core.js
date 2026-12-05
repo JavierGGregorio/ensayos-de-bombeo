@@ -35,8 +35,10 @@ function W(u){
   return h*Math.exp(-u);
 }
 
-// Bessel modificada I0 y K0. K0: desarrollos de Chebyshev de Cephes (k0.c, S. L. Moshier), error relativo < 1e-15, continua en x = 2.
-// I0: serie (A&S 9.6.12), exacta, para |x| ≤ 2 (donde la usa K0); fuera de ese rango, A&S 9.8.1-9.8.2 (error relativo < 5e-7).
+// Bessel modificada I0 y K0. K0: desarrollos de Chebyshev de Cephes (k0.c, S. L. Moshier), error relativo < 1,2e-15 salvo en los
+// resultados subnormales (K0 < 2,2e-308, x > 705,3, que pierden cifras), continua en x = 2.
+// I0: serie (A&S 9.6.12), exacta, para |x| ≤ 2 (donde la usa K0); fuera de ese rango, que los cálculos no usan, A&S 9.8.1-9.8.2
+// (error relativo < 5e-7, con un salto relativo de 2e-9 en |x| = 2).
 const K0A=[1.37446543561352307156e-16,4.25981614279661018399e-14,1.03496952576338420167e-11,1.90451637722020886025e-9,2.53479107902614945675e-7,2.28621210311945178607e-5,1.26461541144692592338e-3,3.59799365153615016266e-2,3.44289899924628486886e-1,-5.35327393233902768720e-1];
 const K0B=[5.30043377268626276149e-18,-1.64758043015242134646e-17,5.21039150503902756861e-17,-1.67823109680541210385e-16,5.51205597852431940784e-16,-1.84859337734377901440e-15,6.34007647740507060557e-15,-2.22751332699166985548e-14,8.03289077536357521100e-14,-2.98009692317273043925e-13,1.14034058820847496303e-12,-4.51459788337394416547e-12,1.85594911495471785253e-11,-7.95748924447710747776e-11,3.57739728140030116597e-10,-1.69753450938905987466e-9,8.57403401741422608519e-9,-4.66048989768794782956e-8,2.76681363944501510342e-7,-1.83175552271911948767e-6,1.39498137188764993662e-5,-1.28495495816278026384e-4,1.56988388573005337491e-3,-3.14481013119645005427e-2,2.44030308206595545468e0];
 const I0S=[1/38775788043632640000,1/229442532802560000,1/1593350922240000,1/13168189440000,1/131681894400,1/1625702400,1/25401600,1/518400,1/14400,1/576,1/36,1/4,1,1]; // 1/(k!)², k = 13…0
@@ -154,7 +156,8 @@ function talbot(u,a,c,b){
     const wr=TAL[j], wi=TAL[j+1], vr=TAL[j+2], vi=TAL[j+3], dr=1+ar*vr, di=ar*vi, dm=dr*dr+di*di; let qr, qi;
     if(b){ qr=b*dr/dm; qi=-b*di/dm; }
     else { const nr=1+cr0*vr, ni=cr0*vi, tr=(nr*dr+ni*di)/dm, ti=(ni*dr-nr*di)/dm; qr=r*(wr*tr-wi*ti); qi=r*(wr*ti+wi*tr); }
-    const mq=Math.sqrt(qr*qr+qi*qi), t=Math.sqrt((mq+Math.abs(qr))/2);
+    // |q|: qr² + qi² pierde cifras o se anula con |q| < 1,5e-154 (u ≲ 1e-158); con |q| < 1e-145 va hypot (más lenta; el resto queda igual)
+    const m2=qr*qr+qi*qi, mq=m2>1e-290?Math.sqrt(m2):Math.hypot(qr,qi), t=Math.sqrt((mq+Math.abs(qr))/2);
     if(qr>=0) K0c(t,qi/(2*t)); else K0c(Math.abs(qi)/(2*t),qi<0?-t:t);
     s+=TAL[j+4]*KR-TAL[j+5]*KI;
   }
@@ -174,6 +177,10 @@ function Wb(u,rB,g){
   if(u>700) return 0;
   const b2=rB*rB, aD=b2/g;
   if(aD>1e90*u) return W(u*(1+g)); // u ≪ aD: Theis con S + Sy (y sin desbordes en Talbot)
+  // u < 1e-300 (con u subnormal y formas absurdas Talbot da NaN o pierde cifras): ahí aD < 1e-210 y, salvo Sy/S > 1e190, también (r/B)², así que
+  // con K0 de argumento pequeño la inversión es exacta: W(u·(1+g)) + W(aD/4u) − W((aD+(r/B)²)/4u) va de Theis con S a la meseta 2·K0(r/B) y a
+  // Theis con S + Sy; con Sy/S = ∞, Hantush: 2·K0(r/B) − W((r/B)²/4u). x = (r/B)²/4u sin (r/B)², que se anula para r/B < 1e-162
+  if(u<1e-300){ const x=(rB/(2*Math.sqrt(u)))**2; return g===Infinity?2*K0(rB)-W(x):W(u*(1+g))+W(x/g)-W(x+x/g); }
   if(u<3||aD+b2>100*u) return Math.max(0,talbot(u,aD,aD+b2,0));
   let s=0;
   for(const [x,w] of GLA){
@@ -190,6 +197,9 @@ function WbB(u,rB){
   if(!(u>0)) return u===0?Infinity:NaN;
   if(!(rB>0)) return rB===rB?W(u):NaN;
   const b2=rB*rB;
+  // u < 1e-300 (con u subnormal Talbot da NaN o pierde cifras): con K0 de argumento pequeño la inversión es exacta, W(u) + W((r/B)²/4u), de la meseta
+  // 2·K0(r/B) a Theis con Sy (con r/B no pequeño, (r/B)²/4u es enorme y queda W(u), el límite exacto); (r/B)²/4u sin (r/B)², como en Wb
+  if(u<1e-300) return W(u)+W((rB/(2*Math.sqrt(u)))**2);
   return b2>1e90*u?W(u):Math.max(0,talbot(u,b2,0,b2));
 }
 
@@ -318,11 +328,6 @@ function fitDeGlee(pts,A0,L0,mode){
   return {A,L,rms,se:r.se,cov:r.cov,bnd:r.bnd,capped:r.capped,it:r.it};
 }
 
-// Recta semilogarítmica s = a + b·log10(x)
-function semilog(pts,origin){
-  return linfit(pts.map(p=>Math.log10(p.x)),pts.map(p=>p.y),origin);
-}
-
 // Corrección de Jacob para acuífero libre
 const corrLibre=(s,D)=>D>0?s-s*s/(2*D):s;
 
@@ -387,13 +392,15 @@ function superpose(T,S,t,wells,bnd,x,y,rw){
   for(const w of all){ const r=Math.max(Math.hypot(x-w.x,y-w.y),rw||0.05); s+=sTheis(w.Q,T,S,r,t); }
   return s;
 }
-// Inversa de W: u tal que W(u) = w (bisección en ln u; 60 pasos llegan a la precisión de la máquina)
+// Inversa de W: u tal que W(u) = w (bisección en ln u; 60 pasos llegan a la precisión de la máquina). Para w > 40, u < 2,4e-18 y
+// W(u) = −γ − ln u + u − …, así que u = e^{−γ−w} es exacta en doble precisión (la bisección se quedaba en e^{−50} desde w ≈ 49,4)
 function Winv(w){
-  if(!(w>0)) return NaN;
+  if(!(w>0&&w<Infinity)) return NaN;
+  if(w>40) return Math.exp(-EULER-w);
   let a=-50, b=Math.log(700);
   for(let k=0;k<60;k++){ const m=(a+b)/2; W(Math.exp(m))>w?a=m:b=m; }
   return Math.exp((a+b)/2);
 }
 
-const Core={EULER,W,I0,K0,Wh,Wb,WbB,stehfest,sTheis,sHantush,sDeGlee,solve,inverse,lm,linfit,TYPE,fitType,fitDeGlee,semilog,corrLibre,interpLog,stepTest,rorabaugh,imageWells,superpose,Winv};
+const Core={EULER,W,I0,K0,Wh,Wb,WbB,stehfest,sTheis,sHantush,sDeGlee,solve,inverse,lm,linfit,TYPE,fitType,fitDeGlee,corrLibre,interpLog,stepTest,rorabaugh,imageWells,superpose,Winv};
 if(typeof module!=='undefined') module.exports=Core;

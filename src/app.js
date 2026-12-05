@@ -24,7 +24,10 @@ const fmt=(x,d=0)=>isFinite(x)?x.toLocaleString(LOC[st.lang],{minimumFractionDig
 const sig=(x,n=3)=>{ if(!isFinite(x)) return '—'; if(x===0) return fmt(0,0); const d=Math.max(0,n-1-Math.floor(Math.log10(Math.abs(x)))); return fmt(x,Math.min(d,9)); };
 const SUP={'-':'⁻','0':'⁰','1':'¹','2':'²','3':'³','4':'⁴','5':'⁵','6':'⁶','7':'⁷','8':'⁸','9':'⁹'};
 const sup=k=>String(k).split('').map(c=>SUP[c]).join('');
-const sci=(x,n=3)=>{ if(!isFinite(x)) return '—'; if(x===0) return '0'; const e=Math.floor(Math.log10(Math.abs(x))); if(e>=-2&&e<4) return sig(x,n); return fmt(x/10**e,n-1)+'·10'+sup(e); };
+// el exponente sube si la mantisa redondeada llega a 10 (o el decimal a 10^(e+1)): 9,9999·10⁻⁵ → 1,00·10⁻⁴ (no 10,00·10⁻⁵) y 0,0099999 → 0,0100
+// (como sig, con ese exponente). Se mira en el texto que se muestra: fmt redondea el decimal más corto y no el binario (9,995·10⁻⁷ → 1,00·10⁻⁶)
+const sci=(x,n=3)=>{ if(!isFinite(x)) return '—'; if(x===0) return '0'; const d=e=>e>=-2&&e<4, f=e=>d(e)?fmt(x,Math.min(Math.max(0,n-1-e),9)):fmt(x/10**e,n-1)+'·10'+sup(e);
+  let e=Math.floor(Math.log10(Math.abs(x))); if(Math.abs(parseFloat(f(e).replace(',','.')))>=(d(e)?10**(e+1):10)) e++; return f(e); };
 const cl=x=>isFinite(x)?(+(+x).toPrecision(4)).toLocaleString(LOC[st.lang],{useGrouping:false,maximumFractionDigits:8}):'—';
 const nfmt=v=>{ const s=String(+(+v).toPrecision(10)); return st.lang==='en'?s:s.replace('.',','); };
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -95,9 +98,13 @@ const mst=(h,k)=>{ h.m=h.m||{}; return h.m[k]||(h.m[k]={}); };
  * y '0.5 ,1.2' no se leen); como antes, una sola columna con una única coma se parte en ella ('0.5,1.2;'). Así toda fila que se leía
  * antes se sigue separando igual. Números según num(). Un número con un solo
  * separador seguido de tres cifras (1.440, 1,440) se lee con separador de miles solo si otro número de la misma línea muestra el
- * decimal opuesto: '1.440⇥0,5' → 1440; '1.440⇥0.5' → 1,44.
+ * decimal opuesto: '1.440⇥0,5' → 1440; '1.440⇥0.5' → 1,44. Si en otra fila ese separador se lee como decimal (un decimal sin
+ * ambigüedad, '2⇥1.31', o un número así sin esa pista, '2⇥1.375', salvo en la última línea sin fin de línea, que puede estar a medio
+ * escribir), una de las dos lecturas está mal: las filas leídas como miles se anotan en .mil y se avisan con say(), sin cambiar su
+ * valor ('1⇥0,5', '0,5⇥1.250' → 1250, '2⇥1.31').
  * Las líneas que empiezan con un número y no se pueden leer se anotan en .skip (números de línea) y se avisan con say(), salvo la
- * última si está incompleta y sin fin de línea (un solo valor, o el segundo vacío o un signo: la fila que se está escribiendo).
+ * última si está incompleta y sin fin de línea (un solo valor, o el segundo vacío, un signo o el comienzo de un número después de un
+ * primero válido: '1⇥.', '1⇥1.2e-', '0,5⇥1,5·10⁻'; la fila que se está escribiendo).
  * Los últimos textos leídos quedan en memoria (LRU), porque un redibujo pide los mismos datos varias veces: no modificar el resultado.
  */
 const cols=l=>{ l=String(l).replace(/−/g,'-').trim(); const c=/,/.test(l)&&!/[\t;]/.test(l)&&(!/\s/.test(l)||!/,\S/.test(l))?l.split(/\s*,\s*/):null; if(c&&!c.some(t=>/\s/.test(t))) return c;
@@ -105,21 +112,24 @@ const cols=l=>{ l=String(l).replace(/−/g,'-').trim(); const c=/,/.test(l)&&!/[
 const DEC={',':/^[-+]?(\d*,\d+(e[-+]?\d+)?|[1-9]\d{0,2}(\.\d{3})+,\d*)$/i,'.':/^[-+]?(\d*\.\d+(e[-+]?\d+)?|[1-9]\d{0,2}(,\d{3})+\.\d*)$/i};
 const G3={',':/^[-+]?[1-9]\d{0,2},\d{3}$/,'.':/^[-+]?[1-9]\d{0,2}\.\d{3}$/};
 const hasDec=(tk,k)=>tk.some(t=>DEC[k].test(t)&&!G3[k].test(t));
+const PRE=/^[-+]?\d*[.,]?\d*([eE][-+]?|·(10?[⁻⁺]?)?)?$/; // número a medio escribir: signo, separador, exponente o ·10⁻ incompletos
 const PC=new Map();
 function parse(txt){
   txt=String(txt||''); let out=PC.get(txt);
   if(out){ PC.delete(txt); PC.set(txt,out); return out; }
-  out=[]; out.skip=[]; let i=0; const lines=txt.split(/\r\n?|\n/);
+  out=[]; out.skip=[]; let i=0; const lines=txt.split(/\r\n?|\n/), mil={'.':[],',':[]}, dec={};
   lines.forEach((line,n)=>{
-    let tk=cols(line);
-    if(tk.some(t=>G3['.'].test(t)||G3[','].test(t))){ const k=hasDec(tk,',')&&!hasDec(tk,'.')?'.':hasDec(tk,'.')&&!hasDec(tk,',')?',':''; if(k) tk=tk.map(t=>G3[k].test(t)?t.replace(k,''):t); }
+    let tk=cols(line), g='';
+    if(tk.some(t=>G3['.'].test(t)||G3[','].test(t))){ const k=hasDec(tk,',')&&!hasDec(tk,'.')?'.':hasDec(tk,'.')&&!hasDec(tk,',')?',':''; if(k&&tk.some(t=>G3[k].test(t))){ tk=tk.map(t=>G3[k].test(t)?t.replace(k,''):t); g=k; } }
     const a=num(tk[0]), b=num(tk[1]);
-    if(tk.length>=2&&isFinite(a)&&isFinite(b)){ out.push({a,b,c:num(tk[2]),i}); i++; }
-    else if(/^\s*["']?[-+−]?[.,]?\d/.test(line)&&!(n===lines.length-1&&(tk.length<2||/^[-+]?$/.test(tk[1])))) out.skip.push(n+1);
+    if(tk.length>=2&&isFinite(a)&&isFinite(b)){ out.push({a,b,c:num(tk[2]),i}); i++; if(g) mil[g].push(n+1); for(const k of '.,') if(tk.some(t=>DEC[k].test(t)&&(n<lines.length-1||!G3[k].test(t)))) dec[k]=true; }
+    else if(/^\s*["']?[-+−]?[.,]?\d/.test(line)&&!(n===lines.length-1&&(tk.filter(Boolean).length<2||/^[-+]?$/.test(tk[1])||isFinite(a)&&PRE.test(tk[1])))) out.skip.push(n+1);
   });
+  out.mil=[...(dec['.']?mil['.']:[]),...(dec[',']?mil[',']:[])].sort((x,y)=>x-y); // filas leídas como miles con ese separador decimal en otra fila
   if(PC.size>=8) PC.delete(PC.keys().next().value);
   PC.set(txt,out);
-  if(out.skip.length) say(tr('msg.skip',out.skip.length,out.skip[0],lines[out.skip[0]-1].trim().replace(/\s+/g,' ').slice(0,40)));
+  const ln=k=>lines[k-1].trim().replace(/\s+/g,' ').slice(0,40), ms=[...(out.skip.length?[tr('msg.skip',out.skip.length,out.skip[0],ln(out.skip[0]))]:[]),...(out.mil.length?[tr('msg.mil',out.mil.length,out.mil[0],ln(out.mil[0]))]:[])];
+  if(ms.length) say(ms.join(' '));
   return out;
 }
 // Las últimas 4 series quedan en memoria (clave: texto, unidad de tiempo, D y puntos excluidos), porque un redibujo pide la misma
@@ -589,14 +599,16 @@ K.imgdist={
   calc(ds,o,m){
     const j=jacobFit(ds,o,m); if(!j) return null;
     const P=tpts(ds,o,false).filter(p=>p.on).sort((a,b)=>a.t-b.t), Q=Qd(ds);
-    // t* no pasa de la última lectura incluida: más allá el descenso observado quedaría congelado
-    const ts=Math.min(m.ts,P.length?P[P.length-1].t:m.ts), sObs=Core.interpLog(P,ts), sLine=j.a+j.b*Math.log10(ts/tf(ds)), si=sObs-sLine;
-    const none=Math.abs(si)<Math.max(0.005,0.01*Math.abs(sObs));
+    // t* no pasa de la última lectura incluida: más allá el descenso observado quedaría congelado. Un t* guardado dentro del tramo (lo deja
+    // «incluir todos», que reinicia el tramo, o la barra con las lecturas tardías excluidas) vale como sin fijar: la última lectura incluida
+    const tOn=P.length?P[P.length-1].t:NaN, ts=m.ts>m.rg[1]*1.00001?Math.min(m.ts,tOn):tOn, sObs=Core.interpLog(P,ts), sLine=j.a+j.b*Math.log10(ts/tf(ds)), si=sObs-sLine;
+    // after = false: ninguna lectura incluida queda después del tramo (exclusiones), t* cae dentro de él y sᵢ no mide el borde
+    const after=ts>m.rg[1]*1.00001, none=!after||Math.abs(si)<Math.max(0.005,0.01*Math.abs(sObs));
     // sᵢ = Q/(4πT)·W(u′) con W completa: la forma logarítmica subestima r′ cuando u′ no es pequeño
     const wi=4*PI*j.T*Math.abs(si)/Q, up=none?NaN:Core.Winv(wi), ri=Math.sqrt(4*j.T*(ts/tf(ds))*up/j.S);
     // parte de la pendiente que ya aporta el pozo imagen al final del tramo de Jacob: e^(−u′)
     const img=Math.exp(-ri*ri*j.S/(4*j.T*m.rg[1]/tf(ds)));
-    return {...j,ts,sObs,sLine,si,none,wi,up,ri,img,type:si>0?'barrera':'recarga'};
+    return {...j,ts,sObs,sLine,si,none,after,wi,up,ri,img,type:si>0?'barrera':'recarga'};
   },
   draw(W,H){
     const ds=DS(), o=obsOf(ds), r=num(o.r), Q=Qd(ds);
@@ -604,7 +616,8 @@ K.imgdist={
     const P=tpts(ds,o,false); if(P.length<3) return empty(W,H,tr('msg.need3'));
     const m=mst(o,'imgdist'), ts=P.map(p=>p.t), tmin=Math.min(...ts), tmax=Math.max(...ts), lt=Math.log10(tmin), sp=Math.log10(tmax)-lt;
     if(!m.rg) m.rg=[10**(lt+0.3*sp),10**(lt+0.55*sp)];
-    if(!(m.ts>0)) m.ts=tmax;
+    // t* sin fijar o dentro del tramo (como en calc): la última lectura; se guarda, para que no reaparezca si luego se acorta el tramo
+    if(!(m.ts>m.rg[1]*1.00001)) m.ts=tmax;
     // t* efectivo: no pasa de la última lectura incluida (como en calc)
     const on=P.filter(p=>p.on), tOn=on.length?Math.max(...on.map(p=>p.t)):tmax, tsE=Math.min(m.ts,tOn);
     const c=K.imgdist.calc(ds,o,m);
@@ -623,15 +636,16 @@ K.imgdist={
         g+=`<path class="cv" d="${pathOf(mod)}"/>`;
       }
       const xs=F.X(c.ts);
-      g+=`<line class="fl" x1="${xs+8}" x2="${xs+8}" y1="${F.Y(c.sLine)}" y2="${F.Y(c.sObs)}"/><text x="${xs+12}" y="${(F.Y(c.sLine)+F.Y(c.sObs))/2+4}" class="ttl">sᵢ</text>`;
+      if(c.after) g+=`<line class="fl" x1="${xs+8}" x2="${xs+8}" y1="${F.Y(c.sLine)}" y2="${F.Y(c.sObs)}"/><text x="${xs+12}" y="${(F.Y(c.sLine)+F.Y(c.sObs))/2+4}" class="ttl">sᵢ</text>`;
     }
     for(const d of dv) g+=`<circle class="dv" cx="${F.X(d.t)}" cy="${F.Y(d.d)}" r="3.2"/>`;
     for(const p of P){ const use=p.on&&inR(p.t,m.rg); g+=use?`<circle class="pt" cx="${F.X(p.t)}" cy="${F.Y(p.s)}" r="3.6"/>`:`<circle class="px" cx="${F.X(p.t)}" cy="${F.Y(p.s)}" r="3.6"/>`; }
     g+='</g>'+handles(F,m.rg)+handles(F,[tsE],'hd2');
     const ly=st.opt.inv?F.T+F.ph-44:F.T+20;
     g+=`<text x="${F.L+10}" y="${ly}" class="ttl">${esc(o.name)} · r = ${cl(r)} m</text>`+legend(F.L+10,ly+20,st.opt.deriv);
-    // el tramo de Jacob termina antes de t*, y t* queda entre el tramo y la última lectura incluida
-    const hs=m.rg.map((t,i)=>({px:F.X(t),set:v=>{ m.rg[i]=i===0?Math.min(v,m.rg[1]*0.98):Math.min(Math.max(v,m.rg[0]*1.02),tsE/1.02); }}));
+    // el tramo de Jacob termina antes de t*, y t* queda entre el tramo y la última lectura incluida; el tramo nunca se invierte, aunque
+    // las exclusiones dejen la última lectura incluida antes de su inicio (calc lo avisa con after = false)
+    const hs=m.rg.map((t,i)=>({px:F.X(t),set:v=>{ m.rg[i]=i===0?Math.min(v,m.rg[1]*0.98):Math.max(m.rg[0]*1.02,Math.min(v,tsE/1.02)); }}));
     hs.push({px:F.X(tsE),set:v=>{ m.ts=Math.min(tOn,Math.max(v,m.rg[1]*1.02)); }});
     return {svg:g,geo:{F,handles:hs,drag:null,picks:P.map(p=>({px:F.X(p.t),py:F.Y(p.s),toggle:()=>toggle(o,p.i)}))}};
   },
@@ -639,18 +653,20 @@ K.imgdist={
     const ds=DS(), o=obsOf(ds), m=o.m&&o.m.imgdist; if(!m||!m.rg) return null;
     const c=K.imgdist.calc(ds,o,m); if(!c) return null;
     const Q=Qd(ds), r=num(o.r);
-    const cells=[[tr('r.T'),`${sig(c.T,3)} <small>m²/d</small>`],[tr('r.S'),sci(c.S,3)],[tr('r.ri'),c.none?'—':`${sig(c.ri,3)} <small>m</small>`],[tr('r.bnd'),esc(c.none?tr('bnd.none'):tr('bnd.'+c.type))]];
-    const lines=[[tr('r.T'),sig(c.T,3)+' m²/d'],[tr('r.S'),sci(c.S,3)],[tr('r.ri'),c.none?'-':sig(c.ri,3)+' m'],[tr('r.bnd'),c.none?tr('bnd.none'):tr('bnd.'+c.type)]];
+    const cells=[[tr('r.T'),`${sig(c.T,3)} <small>m²/d</small>`],[tr('r.S'),sci(c.S,3)],[tr('r.ri'),c.none?'—':`${sig(c.ri,3)} <small>m</small>`],[tr('r.bnd'),!c.after?'—':esc(c.none?tr('bnd.none'):tr('bnd.'+c.type))]];
+    const lines=[[tr('r.T'),sig(c.T,3)+' m²/d'],[tr('r.S'),sci(c.S,3)],[tr('r.ri'),c.none?'-':sig(c.ri,3)+' m'],[tr('r.bnd'),!c.after?'-':c.none?tr('bnd.none'):tr('bnd.'+c.type)]];
     let h=`<h2>${esc(tr('k.t.img'))}</h2>`;
     h+=`<p>${esc(tr('k.jline',sig(m.rg[0],3),sig(m.rg[1],3),tuL(ds),sig(c.b,4),sig(c.t0*tf(ds),4)))}</p>`;
     h+=lineP(tr('k.xlogt',tuL(ds)),'s',c.a-c.b*Math.log10(tf(ds)),c.b,c.r2);
     h+=`<p class="eq">T = ${sig(c.T,3)} m²/d · S = ${sci(c.S,3)}</p>`;
     // con estos T, S y r′, u < ulim recién desde tu y el pozo imagen pesa más del 5 % desde tb (d): sin dos lecturas entre ambos no hay tramo que cumpla
     // las dos comprobaciones y correr las barras no sirve (con u ≥ 0,1 en el tramo, T, S y sobre todo r′ están demasiado sesgados para saberlo: primero va la barra izquierda)
+    // (un límite de u mayor solo se sugiere si las opciones lo tienen)
     const ul=num(st.opt.ulim), ok=c.umax<ul, tu=r*r*c.S/(4*c.T*ul), tb=c.ri*c.ri*c.S/(4*c.T*Math.log(20)), nowin=isFinite(tb)&&c.umax<0.1&&tpts(ds,o,false).filter(p=>p.on&&p.td>tu&&p.td<=tb).length<2;
-    const uT=nowin?tr('k.img6',sci(c.umax,2),fmt(100*c.img,c.img<0.1?1:0),fmt(ul,2),sig(tu*tf(ds),3),sig(tb*tf(ds),3),tuL(ds)):tr(ok?'k.uok':'k.ubad',sci(c.umax,2),fmt(ul,2)), k1=tr('k.img1',sig(c.ts,3),tuL(ds),sig(c.sObs,3),sig(c.sLine,3),sig(c.si,3)), tsd=c.ts/tf(ds), calcT=[uT,k1];
-    h+=`<p class="${ok&&!nowin?'ok':'bad'}">${esc(uT)}</p><p>${esc(k1)}</p>`;
-    if(c.none){ h+=`<p>${esc(tr('k.noimg'))}</p>`; calcT.push(tr('k.noimg')); }
+    const uT=nowin?tr('k.img6',sci(c.umax,2),fmt(100*c.img,c.img<0.1?1:0),fmt(ul,2),sig(tu*tf(ds),3),sig(tb*tf(ds),3),tuL(ds))+' '+(ULIM.some(v=>+v>ul)?tr('k.img6u'):tr('k.img6a')):tr(ok?'k.uok':'k.ubad',sci(c.umax,2),fmt(ul,2));
+    const k1=c.after?tr('k.img1',sig(c.ts,3),tuL(ds),sig(c.sObs,3),sig(c.sLine,3),sig(c.si,3)):tr('k.img7',sig(m.rg[1],3),tuL(ds)), tsd=c.ts/tf(ds), calcT=[uT,k1];
+    h+=`<p class="${ok&&!nowin?'ok':'bad'}">${esc(uT)}</p><p${c.after?'':' class="bad"'}>${esc(k1)}</p>`;
+    if(c.none){ if(c.after){ h+=`<p>${esc(tr('k.noimg'))}</p>`; calcT.push(tr('k.noimg')); } }
     else{
       h+=`<p class="eq">W(u′) = 4πT·|sᵢ|/Q = ${sig(c.wi,4)} → u′ = ${sci(c.up,3)}</p>`;
       h+=`<p class="eq">r′ = √(4T·t*·u′/S) = √(4 · ${sig(c.T,3)} m²/d · ${sig(tsd,4)} d · ${sci(c.up,3)} / ${sci(c.S,3)}) = <b>${sig(c.ri,3)} m</b></p>`;
@@ -966,7 +982,7 @@ K.reccurve={
 // Ensayo escalonado: Hantush-Bierschenk y Rorabaugh
 function stepCalc(ds){
   const Qs=String(ds.Qs||'').split(/[\s;\n]+/).map(num).filter(x=>x>0), qu=num(ds.Qu), dur=num(ds.dur), dt=num(ds.dt), tfit=Math.max(0,num(ds.tfit)||0);
-  const off=ds.off||[], P=parse(ds.txt).filter(p=>p.a>0).map(p=>({t:p.a,s:p.b,i:p.i,on:!off.includes(p.i)}));
+  const off=new Set(ds.off||[]), P=parse(ds.txt).filter(p=>p.a>0).map(p=>({t:p.a,s:p.b,i:p.i,on:!off.has(p.i)}));
   if(Qs.length<2||!(dur>0)||!(dt>0)||P.length<4) return null;
   const steps=Qs.map((Q,n)=>({t0:n*dur,Q:Q*qu})), tu=tuL(ds);
   const r=Core.stepTest(P.filter(p=>p.on),steps,dt,tfit), b=r.bad;
@@ -1023,13 +1039,14 @@ K.step={
   res(){
     const ds=DS(), c=stepCalc(ds); if(!c) return null;
     if(!c.ok) return {cells:[],lines:[],calc:`<h2>${esc(tr('k.t.step'))}</h2><p class="msg">${esc(c.err)}</p>`,calcT:[c.err]};
-    // B, el descenso y la eficiencia valen para t = Δt; con C ≤ 0 no hay pérdidas no lineales: ni eficiencia ni Rorabaugh
+    // B, el descenso y la eficiencia valen para t = Δt; con C ≤ 0 no hay pérdidas no lineales: ni eficiencia ni Rorabaugh; con B ≤ 0 (sin sentido
+    // físico) tampoco hay eficiencia, y k.step6b lo explica
     const Qd_=num(ds.Qdes)*c.qu, sw=c.B*Qd_+c.C*Qd_*Qd_, E=c.B*Qd_/sw, tu=tuL(ds), at=`(t = ${sig(c.dt,3)} ${tu})`, ef=c.B>0&&c.C>0, rok=!!(c.ro&&c.ro.ok);
     const cells=[[`${tr('r.Bs')} ${at}`,`${sci(c.B,3)} <small>d/m²</small>`],[tr('r.Cs'),`${sci(c.C,3)} <small>d²/m⁵</small>`]];
     const lines=[[tr('r.Bs'),`${sci(c.B,3)} d/m² ${at}`],[tr('r.Cs'),sci(c.C,3)+' d²/m⁵']];
     if(c.steps.length>=3){ cells.push([tr('r.P'),rok?fmt(c.ro.P,2):'—']); if(rok) lines.push(['Rorabaugh B, C, P',`${sci(c.ro.B,3)} · ${sci(c.ro.C,3)} · ${fmt(c.ro.P,2)}`]); }
     if(Qd_>0){ cells.push([`${tr('r.sw')} ${at}`,`${fmt(sw,2)} <small>m</small>`],[`${tr('r.E')} ${at}`,ef?`${fmt(E*100,0)} <small>%</small>`:'—']); lines.push([tr('r.sw'),`${fmt(sw,2)} m ${at}`],[tr('r.E'),ef?`${fmt(E*100,0)} % ${at}`:'—']); }
-    const warn=[...(c.C>0?[]:[tr('k.step6')]),...(c.C>0&&c.steps.length>=3&&!rok?[tr('k.step7')]:[])], qeq=`sw = ${sci(c.B,3)}·Q ${c.C<0?'−':'+'} ${sci(Math.abs(c.C),3)}·Q²`;
+    const warn=[...(c.B>0?[]:[tr('k.step6b')]),...(c.C>0?[]:[tr('k.step6')]),...(c.C>0&&c.steps.length>=3&&!rok?[tr('k.step7')]:[])], qeq=`sw = ${sci(c.B,3)}·Q ${c.C<0?'−':'+'} ${sci(Math.abs(c.C),3)}·Q²`;
     const qlab=(QU.find(u=>u[0]===ds.Qu)||QU[2])[1];
     let h=`<h2>${esc(tr('k.t.step'))}</h2><p>${esc(tr('k.step1',sig(c.dt,3),tu,sig(c.tfit,3)))}</p>`;
     h+=`<div class="scroll"><table><thead><tr><th>${esc(tr('tab.step'))}</th><th>Q (${qlab})</th><th>Δs (m)</th><th>sw (m)</th><th>sw/Q (d/m²)</th><th>${esc(tr('tab.eff'))}</th></tr></thead><tbody>${c.steps.map(o=>`<tr><td>${o.n}</td><td>${sig(o.Q/c.qu,4)}</td><td>${fmt(o.ds,2)}</td><td>${fmt(o.sw,2)}</td><td>${sci(o.swQ,3)}</td><td>${ef?fmt(100*c.B*o.Q/(c.B*o.Q+c.C*o.Q*o.Q),0)+' %':'—'}</td></tr>`).join('')}</tbody></table></div>`;
@@ -1049,7 +1066,12 @@ function sub(n){ return String(n).split('').map(c=>SUB[c]).join(''); }
 function simData(ds){
   const T=num(ds.T), S=num(ds.S), t=num(ds.t), rw=num(ds.rw)||0.1, bx=num(ds.bx)||0;
   const wells=parse(ds.wells).filter(p=>isFinite(p.c)).map(p=>({x:p.a,y:p.b,Q:p.c}));
-  const pts=String(ds.pts||'').split(/\r?\n/).map(l=>l.trim().split(/[\s;]+/).filter(Boolean)).filter(tk=>tk.length>=3&&isFinite(num(tk[tk.length-1]))&&isFinite(num(tk[tk.length-2]))).map(tk=>({name:tk.slice(0,-2).join(' '),x:num(tk[tk.length-2]),y:num(tk[tk.length-1])}));
+  // puntos de control: nombre, x, y con los mismos separadores que los datos (cols), así que también se pegan en CSV (sin las columnas vacías del final: 'a, 40, 40,').
+  // Con un espacio en el nombre cols parte en los espacios ('Pozo 1,40,30' → 'Pozo', '1,40,30'): si la línea tiene comas, ni tabuladores ni punto y coma, y
+  // así no termina en dos números, se parte en las comas cuando eso da tres columnas ('"Pozo 1",40,30'); el nombre va sin coma final, comillas ni espacios repetidos ('Pozo 1, 40, 30')
+  const end=tk=>{ while(tk.length&&tk[tk.length-1]==='') tk.pop(); return tk; }, xy=tk=>tk.length>=3&&tk.slice(-2).every(t=>!/\s/.test(t)&&isFinite(num(t)));
+  const pts=String(ds.pts||'').split(/\r\n?|\n/).map(l=>{ let tk=end(cols(l)); if(!xy(tk)&&/,/.test(l)&&!/[\t;]/.test(l)){ const c=end(l.trim().split(/\s*,\s*/)); if(c.length===3&&xy(c)) tk=c; } return tk; })
+    .filter(xy).map(tk=>({name:tk.slice(0,-2).join(' ').replace(/\s+/g,' ').replace(/,$/,'').replace(/^(["'])(.*)\1$/,'$2'),x:num(tk[tk.length-2]),y:num(tk[tk.length-1])}));
   const bnd={type:ds.bnd||'none',x:bx};
   const ok=T>0&&S>0&&t>0&&wells.length>0;
   const sAt=(x,y)=>Core.superpose(T,S,t,wells,bnd,x,y,rw);
@@ -1138,7 +1160,8 @@ K.sim={
 /* ---------- Opciones ---------- */
 function optChk(k,lab,show){ return show?`<label class="chk"><input type="checkbox" data-o="${k}" ${st.opt[k]?'checked':''}> ${esc(tr(lab))}</label>`:''; }
 function optRes(){ return `<label for="oRes">${esc(tr('o.res'))}</label><select id="oRes" data-o="res"><option value="s" ${st.opt.res==='s'?'selected':''}>${esc(tr('o.res.s'))}</option><option value="log" ${st.opt.res==='log'?'selected':''}>${esc(tr('o.res.log'))}</option></select>`; }
-function optUlim(){ return `<label for="oU">${esc(tr('o.ulim'))}</label><select id="oU" data-o="ulim">${['0.01','0.05','0.1'].map(v=>`<option value="${v}" ${st.opt.ulim===v?'selected':''}>${fmt(+v,2)}</option>`).join('')}</select>`; }
+const ULIM=['0.01','0.05','0.1']; // opciones de u límite (validez de Jacob); K.imgdist.res mira si hay una mayor
+function optUlim(){ return `<label for="oU">${esc(tr('o.ulim'))}</label><select id="oU" data-o="ulim">${ULIM.map(v=>`<option value="${v}" ${st.opt.ulim===v?'selected':''}>${fmt(+v,2)}</option>`).join('')}</select>`; }
 
 /* ---------- Paneles de datos ---------- */
 const inp=(k,lab,v,ph,attr='data-k')=>`<label for="d_${k}">${esc(lab)}</label><input id="d_${k}" ${attr}="${k}" value="${esc(v??'')}" ${ph?`placeholder="${esc(ph)}"`:''} inputmode="decimal">`;

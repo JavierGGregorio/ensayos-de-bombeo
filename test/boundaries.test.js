@@ -25,6 +25,16 @@ test('Winv invierte W(u) de Theis',()=>{
   near(Math.sqrt(4*500*0.1*C.Winv(C.W(0.5))/1e-4),1000,1e-9,'r′ con u′ = 0,5');
 });
 
+test('Winv: asíntota exacta e^(−γ−w) para w > 40 y NaN si w no es finito',()=>{
+  // raíces de E1(u) = w con mpmath (bisección en ln u, 40 dígitos); antes la bisección se quedaba en e^−50 = 1,93e-22 desde w ≈ 49,4,
+  // y Winv(∞) daba ese mismo número
+  const ref={39.9:2.6361407459946579e-18,40:2.3852787861851946e-18,40.1:2.1582894981877592e-18,45:1.6071882039358757e-20,50:1.0829148935675296e-22,
+    60:4.9164260106714601e-27,100:2.0886719363262349e-44,300:2.8905058381743726e-131,700:5.5358089003958922e-305};
+  for(const w in ref) near(C.Winv(+w),ref[w],1e-13,`Winv(${w})`);
+  assert.equal(C.Winv(1000),0,'u menor que el menor double');
+  for(const w of [Infinity,-Infinity]) assert.ok(Number.isNaN(C.Winv(w)),`Winv(${w}) tiene que ser NaN`);
+});
+
 test('Pozo imagen: r′ con W completa en datos exactos de Theis + imagen (r′ = 1000 m)',()=>{
   // Q = 1000 m³/d, T = 500 m²/d, S = 1e-4, r = 20 m; tramo de Jacob con log t = −2,6 … −2,0 (t en d).
   // En t* = 0,1 y 0,05 d, u′ = 0,5 y 1: la forma logarítmica daba r′ = 807 y 677 m (barrera), 816 y 683 m (recarga).

@@ -70,6 +70,16 @@ test('Wh: límites y NaN',()=>{
   isNaN_(C.Wh(NaN,1),'Wh(NaN, 1)'); isNaN_(C.Wh(1,NaN),'Wh(1, NaN)'); isNaN_(C.Wh(-1,1),'Wh(-1, 1)'); isNaN_(C.Wh(0,NaN),'Wh(0, NaN)');
 });
 
+test('sHantush y sDeGlee: descensos dimensionales frente a mpmath (quad de la integral de Hantush y besselk, 50 dígitos)',()=>{
+  // s = Q/(4πT)·W(r²S/(4Tt), r/L) con argumentos (Q, T, S, L, r, t) y s = Q/(2πT)·K0(r/L) con (Q, T, L, r); m, d, m³/d y m²/d
+  for(const [a,v] of [[[761,1800,1.5e-3,900,90,0.1],0.11404447013997074],[[761,1800,1.5e-3,900,90,10],0.1633106129571986],[[1000,500,1e-4,50,20,0.01],0.35476564194336762],
+    [[1000,500,1e-4,2000,5,1e-4],0.60751901304549185],[[432,250,2e-4,120,300,3],0.017146807974472085]]) near(C.sHantush(...a),v,1e-12,`sHantush(${a})`);
+  for(const [a,v] of [[[720,349,188,10],1.0023161158705711],[[720,349,188,300],0.062050769872435147],[[1000,500,1e3,0.5],2.4563447177611832],[[761,2000,1000,50],0.18859320396934194]])
+    near(C.sDeGlee(...a),v,1e-14,`sDeGlee(${a})`);
+  // régimen permanente: W(u → 0, r/L) = 2·K0(r/L), así que Hantush a tiempo muy largo da De Glee
+  near(C.sHantush(761,1800,1.5e-3,900,90,1e9),C.sDeGlee(761,1800,900,90),1e-12,'Hantush a tiempo largo = De Glee');
+});
+
 /* ---------- Boulton ---------- */
 
 test('Wb y WbB: referencias de mpmath (Talbot a 20 dígitos y forma integral exacta) con error relativo < 1e-9',()=>{
@@ -113,6 +123,35 @@ test('Wb y WbB: límites, casos extremos y NaN',()=>{
   assert.equal(C.Wb(0,1,10),Infinity); assert.equal(C.WbB(0,1),Infinity); assert.equal(C.Wb(800,1,10),0);
   for(const a of [[NaN,1,10],[1,NaN,10],[1,1,NaN],[-1,1,10]]) isNaN_(C.Wb(...a),`Wb(${a})`);
   isNaN_(C.WbB(NaN,1),'WbB(NaN, 1)'); isNaN_(C.WbB(1,NaN),'WbB(1, NaN)'); isNaN_(C.WbB(-1,1),'WbB(-1, 1)');
+});
+
+test('Wb y WbB con u subnormal: límites de Theis en vez de NaN (mpmath invertlaplace por Talbot, 60 dígitos)',()=>{
+  // antes: NaN en el primer caso, 705,86 en el segundo (aD = (r/B)²/(Sy/S) < u: Theis con S) y 724,72 en el tercero (meseta 2·K0(r/B))
+  near(C.Wb(4.5887745510793e-311,1.6349639451613115e-133,3.173152026856332e-43),714.00313525015601,1e-12,'Wb, forma absurda');
+  near(C.Wb(1e-310,1e-160,1),713.22416316322763,1e-12,'Wb con aD < u');
+  near(C.WbB(1e-310,1e-160),737.05909278943644,1e-12,'WbB con (r/B)² < u');
+  near(C.Wb(1e-310,0.2,100),708.60904264641137,1e-12,'Wb con u subnormal en el dominio de la aplicación');
+  near(C.WbB(1e-310,0.2),713.22416316325263,1e-12,'WbB con u subnormal en el dominio de la aplicación');
+});
+
+test('Wb y WbB con u diminuto: |q| sin subdesborde en Talbot e inversión exacta de argumento pequeño para u < 1e-300 (mpmath, Talbot a 60 dígitos)',()=>{
+  // 1e-300 ≤ u ≲ 1e-158: qr² + qi² se anulaba en Talbot (antes: de −1,3 % a −3,3 %)
+  for(const [u,rB,g,v] of [[1e-200,1e-100,1e4,459.7046018757368],[1e-170,1e-85,1e3,390.6270750042686],[1e-250,1e-120,1e2,570.4539370667686],
+    [1e-180,1e-95,1,413.8881010740017],[1.0000001e-300,1e-150,1e4,689.9631110972607]]) near(C.Wb(u,rB,g),v,1e-10,`Wb(${u}, ${rB}, ${g})`);
+  for(const [u,rB,v] of [[1e-200,1e-100,460.9840855683513],[1e-180,1e-95,437.7230307002105],[1e-160,1e-82,377.8558432821841],[1e-250,1e-130,598.9039872097937]])
+    near(C.WbB(u,rB),v,1e-10,`WbB(${u}, ${rB})`);
+  // u < 1e-300: la meseta 2·K0(r/B) con aD ≤ u < (r/B)² y las transiciones (antes: Theis con S, +1,6 % y +1,9 % en los dos primeros; hasta 5,5e-3 en el resto)
+  for(const [u,rB,g,v] of [[1e-305,1e-150,1e6,691.0322345435338],[1e-310,1e-152,1e10,700.2177563012505],[1e-302,1e-150,1e4,691.0097893728973],
+    [1e-303,1e-151,1e2,695.6033471453042],[5e-301,1e-150,1e4,690.4476279876463],[9.99e-301,1e-150,1e4,689.9638902736506],[1e-306,1e-155,1,704.0137977917452],
+    [2e-308,1e-151,1e4,698.7154057071225]]) near(C.Wb(u,rB,g),v,1e-13,`Wb(${u}, ${rB}, ${g})`);
+  for(const [u,rB,v] of [[1e-305,10**-152.5,702.7555203327262],[1e-305,1e-152,701.7361526161527],[1e-305,1e-153,704.8477461014976],[5e-301,1e-150,691.4512330086483],
+    [1e-310,1e-155,714.2684457976964],[1e-302,1e-152,700.2202297398744]]) near(C.WbB(u,rB),v,1e-13,`WbB(${u}, ${rB})`);
+  // Sy/S = ∞ es Hantush: W(u, β) = 2·K0(β) − E1(β²/4u), con β²/4y < 1e-300 en la integral que queda (besselk y e1 de mpmath; antes: Theis con S)
+  for(const [u,rB,v] of [[1e-305,1e-150,691.00739092953053],[1e-301,1e-150,690.98247601166026],[1e-310,1e-155,712.98895922502725]])
+    near(C.Wb(u,rB,Infinity),v,1e-13,`Wb(${u}, ${rB}, ∞)`);
+  // sin salto en u = 1e-300, donde empieza Talbot
+  for(const [rB,g] of [[1e-150,1e4],[1e-149,10],[1e-151,1],[1e-150,0.1]]){ const j=Math.abs(C.Wb(1e-300*(1-1e-12),rB,g)/C.Wb(1e-300,rB,g)-1); assert.ok(j<1e-11,`Wb en u = 1e-300, r/B = ${rB}, Sy/S = ${g}: ${j}`); }
+  for(const rB of [1e-150,1e-152]){ const j=Math.abs(C.WbB(1e-300*(1-1e-12),rB)/C.WbB(1e-300,rB)-1); assert.ok(j<1e-11,`WbB en u = 1e-300, r/B = ${rB}: ${j}`); }
 });
 
 /* ---------- Levenberg-Marquardt con cotas y covarianza ---------- */
@@ -211,7 +250,8 @@ test('De Glee: si los descensos crecen con r, L se queda en su cota superior (1e
 
 test('De Glee: el ejemplo 5 queda en el interior (sin cotas activas)',()=>{
   const d=EX['leaky.dist'][1].d, f=C.fitDeGlee(d.data.map(([r,s])=>({r,s})),720/(2*Math.PI*300),200,'s');
-  near(f.L,188.1355,1e-6,'L'); assert.deepEqual(f.bnd,[false,false]); assert.ok(f.se.every(v=>v>0),`se = ${f.se}`);
+  // L = 188,1355 m es un valor de regresión (el resultado actual del ajuste, no una referencia independiente); lo que se prueba es bnd y se
+  near(f.L,188.1355,1e-6,'L (valor de regresión)'); assert.deepEqual(f.bnd,[false,false]); assert.ok(f.se.every(v=>v>0),`se = ${f.se}`);
 });
 
 /* ---------- Regresión lineal ---------- */
