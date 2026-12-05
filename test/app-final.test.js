@@ -76,3 +76,17 @@ test('estado guardado o archivo de proyecto inválido: se valida al cargarlo, un
   // un archivo que no se puede leer deja el proyecto que estaba
   const before=A.st(); await open('{"v":3,"ds":'); assert.equal(A.els.msg.textContent,'El archivo no es un proyecto válido.'); assert.equal(A.st(),before);
 });
+
+test('curva de recuperación: un registrador se ajusta con una submuestra en log t′ (rápido) y el RMS es el de toda la selección',()=>{
+  // 10 000 lecturas cada 26 s durante 3 días tras 1 día de bombeo (Theis, T = 500 m²/d, S = 2·10⁻⁴, r = 30 m, Q = 1000 m³/d, al mm), con
+  // goteo: el ajuste con todas las lecturas tardaba unos 12 s en cada toque (2 s con 2000)
+  const s=A.st(); s.lang='es'; s.opt.leaky=true; const k=A.method('reccurve'), ds=A.example(0), tp=1440, rows=[];
+  for(let i=1;i<=10000;i++){ const t=0.432*i, v=C.sTheis(1000,500,2e-4,30,(tp+t)/1440)-C.sTheis(1000,500,2e-4,30,t/1440); if(v>0.0005) rows.push([t,+v.toFixed(3)]); }
+  Object.assign(ds,{Q:'1000',Qu:'1',Tu:'1440',tp:String(tp),r:'30',off:[],m:{},txt:rows.map(r=>r.join('\t')).join('\n')});
+  const [m,t]=ms(()=>{ const m=k.ensure(ds); k.res(); return m; }); assert.ok(t<4000,`${t.toFixed(0)} ms`);
+  assert.ok(m.nfit<=300&&m.n===rows.length,`${m.nfit} de ${m.n}`); rel(m.T,500,0.005,'T');
+  const L=30/m.b, sm=td=>C.sHantush(1000,m.T,m.S,L,30,td), rms=Math.sqrt(rows.reduce((a,[t,v])=>a+(v-(sm((tp+t)/1440)-sm(t/1440)))**2,0)/rows.length);
+  rel(m.rms,rms,1e-9,'RMS de toda la selección');
+  const r=k.res(); assert.ok(r.calcT.some(x=>x.startsWith(`Serie larga: el ajuste automático usa ${m.nfit} de los ${m.n} puntos`)));
+  assert.equal(r.cells.at(-1)[1],String(rows.length));
+});

@@ -955,14 +955,17 @@ K.reccurve={
     const P=recPts(ds).filter(p=>p.on&&p.s>0).map(p=>({t:p.tp/tf(ds),s:p.s}));
     m.T=NaN; // si no se puede ajustar no queda el ajuste de otros datos
     if(!(r>0&&Q>0&&num(ds.tp)>0)) return; if(P.length<3+(leaky?1:0)){ if(!silent) say(tr('msg.need3')); return; }
-    const lf=Core.linfit(P.map(p=>Math.log10((num(ds.tp)/tf(ds)+p.t)/p.t)),P.map(p=>p.s),true);
+    // series largas (registradores): como en las curvas tipo, se ajusta una submuestra de a lo sumo NSUB puntos repartidos en log t′ (con
+    // todos, 2000 lecturas tardaban casi 1 s por toque); el RMS y los puntos usados son los de toda la selección
+    const F=logSub(P,NSUB), lf=Core.linfit(F.map(p=>Math.log10((num(ds.tp)/tf(ds)+p.t)/p.t)),F.map(p=>p.s),true);
     const T0=lf&&lf.b>0?LN10*Q/(4*PI*lf.b):100;
-    let best=null; for(let ls=-7;ls<=-0.5;ls+=0.25){ const S=10**ls; const e=P.reduce((a,p)=>a+(p.s-recModel(ds,T0,S,leaky?0.05:0,p.t))**2,0); if(!best||e<best.e) best={S,e}; }
+    let best=null; for(let ls=-7;ls<=-0.5;ls+=0.25){ const S=10**ls; const e=F.reduce((a,p)=>a+(p.s-recModel(ds,T0,S,leaky?0.05:0,p.t))**2,0); if(!best||e<best.e) best={S,e}; }
     const p0=[Math.log(T0),Math.log(best.S)]; if(leaky) p0.push(Math.log(0.05));
-    const lo=[-20,-25,Math.log(1e-4)], hi=[25,0,Math.log(5)], fit=Core.lm(p=>P.map(q=>q.s-recModel(ds,Math.exp(p[0]),Math.exp(p[1]),leaky?Math.exp(p[2]):0,q.t)),p0,{lo,hi});
+    const lo=[-20,-25,Math.log(1e-4)], hi=[25,0,Math.log(5)], fit=Core.lm(p=>F.map(q=>q.s-recModel(ds,Math.exp(p[0]),Math.exp(p[1]),leaky?Math.exp(p[2]):0,q.t)),p0,{lo,hi});
+    const T=Math.exp(fit.p[0]), S=Math.exp(fit.p[1]), b=leaky?Math.exp(fit.p[2]):0, rms=F===P?fit.rms:Math.sqrt(P.reduce((a,q)=>a+(q.s-recModel(ds,T,S,b,q.t))**2,0)/P.length);
     // bnd: en una cota o a menos de 0,1 de ella (en ln), porque con el SSE casi plano hacia la cota (S → 0 en un piezómetro cercano,
-    // r/L → 10⁻⁴ sin goteo) lm se detiene a veces justo antes (ln S = −24,9995); se: errores estándar de ln T, ln S y ln r/L
-    Object.assign(m,{T:Math.exp(fit.p[0]),S:Math.exp(fit.p[1]),b:leaky?Math.exp(fit.p[2]):0,rms:fit.rms,n:P.length,leaky,key:K.reccurve.key(ds),bnd:fit.p.map((v,i)=>fit.bnd[i]||v<=lo[i]+0.1||v>=hi[i]-0.1),se:fit.se,capped:fit.capped});
+    // r/L → 10⁻⁴ sin goteo) lm se detiene a veces justo antes (ln S = −24,9995); se: errores estándar de ln T, ln S y ln r/L; nfit: puntos ajustados
+    Object.assign(m,{T,S,b,rms,n:P.length,nfit:F.length,leaky,key:K.reccurve.key(ds),bnd:fit.p.map((v,i)=>fit.bnd[i]||v<=lo[i]+0.1||v>=hi[i]-0.1),se:fit.se,capped:fit.capped});
     if(!silent) say(tr('msg.fitted'),true);
   },
   draw(W,H){
@@ -994,6 +997,7 @@ K.reccurve={
     const wS=bd[1]?tr('k.rcbnd','S',sci(m.S,3))+(m.S<0.5?' '+tr('k.rcS0'):''):!pw&&!nl&&sS?tr('k.rcse','S',sci(m.S,3)):'';
     for(const w of [bd[0]?tr('k.rcbnd','T',sig(m.T,3)+' m²/d'):'',wS&&lk&&!pw&&!bd[2]?wS+' '+tr('k.rcSc'):wS,pw?tr('k.rcrw'):lk&&bd[2]?tr(m.b<1?'k.rcLlo':'k.rcLhi'):'',
       !pw&&sb&&isFinite(S)?tr('k.rcse','r/L',sig(m.b,3)):'',m.capped?tr('k.rccap'):'']) if(w){ h+=`<p class="bad">${esc(w)}</p>`; calcT.push(w); }
+    if(m.nfit<m.n){ const t=tr('k.sub',m.nfit,m.n); h+=`<p class="note">${esc(t)}</p>`; calcT.push(t); }
     return {cells,lines,calc:h,calcT};
   },
   opts:()=>optChk('leaky','o.leaky',true)
