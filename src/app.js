@@ -791,17 +791,19 @@ K.deglee={
 
 // Recuperación de Theis (recta) y ajuste de curva
 function recPts(ds){ const tp=num(ds.tp), off=ds.off||[]; return parse(ds.txt).filter(p=>p.a>0).map(p=>({tp:p.a,s:p.b,x:(tp+p.a)/p.a,i:p.i,on:!off.includes(p.i)})); }
+// r2c: R² centrado (1 − RSS/TSS), el que se muestra; con la recta por (0, 0), el R² sin centrar (r2) se acerca a 1 aunque el ajuste sea malo
 function recFit(ds,m,origin=st.opt.origin){
   const P=recPts(ds).filter(p=>p.on&&p.s>0&&inR(p.x,m.rg)); if(P.length<(origin?1:2)) return null;
   const l=Core.linfit(P.map(p=>Math.log10(p.x)),P.map(p=>p.s),origin); if(!l||!(l.b>0)) return null;
-  return {a:l.a,b:l.b,n:P.length,rms:l.rms,r2:l.r2,T:LN10*Qd(ds)/(4*PI*l.b),SS:origin?1:10**(l.a/l.b)};
+  return {a:l.a,b:l.b,n:P.length,rms:l.rms,r2:l.r2,r2c:l.r2c,T:LN10*Qd(ds)/(4*PI*l.b),SS:origin?1:10**(l.a/l.b)};
 }
 function recAxes(W,H,ds,P,extra){
   const [x0,x1]=[0,Math.max(1,Math.ceil(Math.log10(Math.max(...P.map(p=>p.x))*1.2)))];
   const [y0,y1,ys]=linR(0,Math.max(...P.map(p=>p.s),...(extra||[]))*1.08,6);
   const F=frame(W,H,{xlog:1,x:[x0,x1],y:[y0,y1],ys,top:1,xl:'t/t′  (t = tp + t′)',yl:tr('ax.sr')});
   let top='';
-  for(let k=0;Math.exp(k)<=10**x1*1.0001;k++){ const x=F.X(Math.exp(k)); top+=`<line class="ov" x1="${x}" x2="${x}" y1="${F.T}" y2="${F.T+5}"/><text class="ovt" x="${x}" y="${F.T-9}" text-anchor="middle">${k}</text>`; }
+  // a lo sumo 711 marcas (e⁷¹⁰ ≈ 10³⁰⁸), y ninguna fuera del eje: con tp enorme y t′ diminuto el bucle colgaba la pestaña
+  for(let k=0;k<=710&&Math.exp(k)<=10**x1*1.0001;k++){ const x=F.X(Math.exp(k)); if(!(x<=F.L+F.pw+1)) break; top+=`<line class="ov" x1="${x}" x2="${x}" y1="${F.T}" y2="${F.T+5}"/><text class="ovt" x="${x}" y="${F.T-9}" text-anchor="middle">${k}</text>`; }
   top+=`<text class="ovt ttl" x="${F.L+F.pw}" y="${F.T-9}" text-anchor="end" dx="${F.R-2}">ln(t/t′)</text>`;
   F.topLn=top;
   return F;
@@ -831,11 +833,11 @@ K.recline={
     const cells=[[tr('r.T'),`${sig(f.T,3)} <small>m²/d</small>`]], lines=[[tr('r.mode'),tr(O?'t.orig':'t.free')],[tr('r.T'),sig(f.T,3)+' m²/d']];
     let h=`<h2>${esc(tr('k.t.rec'))} · ${esc(tr(O?'t.orig':'t.free'))}</h2><p>${esc(tr('k.rec',sig(f.b,4)))}</p>`;
     h+=O?`<p class="eq">s′ = Δs′ · log₁₀(t/t′) = ${sig(f.b,4)} · log₁₀(t/t′)</p>`:`<p class="eq">s′ = ${sig(f.a,3)} + ${sig(f.b,4)} · log₁₀(t/t′)</p>`;
-    h+=`<p class="eq">T = 2${dec}303·Q / (4π·Δs′) = 2${dec}303 · ${fmt(Q,1)} m³/d / (4π · ${sig(f.b,4)} m) = <b>${sig(f.T,3)} m²/d</b> (R² = ${fmt(f.r2,4)})</p>`;
+    h+=`<p class="eq">T = 2${dec}303·Q / (4π·Δs′) = 2${dec}303 · ${fmt(Q,1)} m³/d / (4π · ${sig(f.b,4)} m) = <b>${sig(f.T,3)} m²/d</b> (R² = ${fmt(f.r2c,4)})</p>`;
     if(!O){ cells.push([tr('r.SS'),sig(f.SS,3)]); lines.push([tr('r.SS'),sig(f.SS,3)]); h+=`<p>${esc(tr('k.recS',sig(f.a,3),sig(f.SS,3)))}</p>`; }
     if(fo&&ff) h+=`<p>${esc(tr('k.recboth',sig(fo.T,3),sig(ff.T,3),sig(ff.SS,3)))}</p>`;
     h+=`<p class="note">${esc(tr('k.reco'))} ${esc(tr('k.recnote'))}</p>`;
-    cells.push([tr('r.rms'),`${sig(f.rms*1000,2)} <small>mm</small>`],[tr('r.n'),String(f.n)]); lines.push(['R²',fmt(f.r2,4)],[tr('r.rms'),sig(f.rms*1000,2)+' mm'],[tr('r.n'),String(f.n)]);
+    cells.push([tr('r.rms'),`${sig(f.rms*1000,2)} <small>mm</small>`],[tr('r.n'),String(f.n)]); lines.push(['R²',fmt(f.r2c,4)],[tr('r.rms'),sig(f.rms*1000,2)+' mm'],[tr('r.n'),String(f.n)]);
     const calcT=[O?`s' = ${sig(f.b,4)}·log10(t/t')  (${tr('t.orig')})`:`s' = ${sig(f.a,3)} + ${sig(f.b,4)}·log10(t/t')  (${tr('t.free')})`,`T = 2.303·Q/(4·pi·ds') = 2.303·${fmt(Q,1)}/(4·pi·${sig(f.b,4)}) = ${sig(f.T,3)} m²/d`];
     if(fo&&ff) calcT.push(tr('k.recboth',sig(fo.T,3),sig(ff.T,3),sig(ff.SS,3)));
     return {cells,lines,calc:h,calcT};

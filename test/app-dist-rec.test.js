@@ -59,6 +59,19 @@ test('De Glee: con L en su cota superior L y c no se dan como resultado, y un aj
   A.DS().m.deglee.capped=true; r=A.K.deglee.res(); assert.match(r.calc,/no convergió/); assert.ok(r.calcT.some(l=>/no convergió/.test(l)));
 });
 
+test('Recta de recuperación: el R² de la recta por (0, 0) es el centrado, comparable con el de la recta libre',()=>{
+  for(let e=0;e<3;e++){
+    setup('recline',e,{origin:true});
+    // recta por el origen con sumas exactas: b = Σxy/Σx² y R² = 1 − RSS/TSS, con TSS respecto de la media
+    const d=A.EXAMPLES.rec[e].d, x=d.data.map(p=>Math.log10((d.tp+p[0])/p[0])), y=d.data.map(p=>p[1]), my=y.reduce((a,v)=>a+v,0)/y.length;
+    const b=x.reduce((a,v,i)=>a+v*y[i],0)/x.reduce((a,v)=>a+v*v,0), r2=1-x.reduce((a,v,i)=>a+(y[i]-b*v)**2,0)/y.reduce((a,v)=>a+(v-my)**2,0);
+    const r=A.K.recline.res(); assert.equal(r.lines.find(l=>l[0]==='R²')[1],A.fmt(r2,4),'ejemplo '+(e+9)); assert.ok(r.calc.includes(`R² = ${A.fmt(r2,4)}`));
+  }
+  // ejemplo 10: 0,7548 (antes 0,9940, más que el 0,9825 de la recta libre aunque el ajuste es mucho peor)
+  setup('recline',1,{origin:true}); assert.equal(A.K.recline.res().lines.find(l=>l[0]==='R²')[1],'0,7548');
+  setup('recline',1,{origin:false}); assert.equal(A.K.recline.res().lines.find(l=>l[0]==='R²')[1],'0,9825');
+});
+
 test('Thiem-Dupuit: los descensos s ≥ H₀ no se ajustan ni se dibujan, y se avisan',()=>{
   // ejemplo 7 (H₀ = 22 m, Q = 432 m³/d) con una lectura imposible s = 23 m a 5 m, que antes entraba en la recta
   const ds=setup('dupuit',0), d=A.EXAMPLES['libre.dist'][0].d; ds.txt=tsv([[5,23],...d.data]); A.draw();
@@ -87,4 +100,16 @@ test('Hantush-Jacob: el nivel del aviso coincide con el r/L que se muestra, y k.
     assert.ok(m,shown); assert.equal(m[2],shown); assert.equal(m[1],cls,shown); assert.equal(m[3],esc(A.I18N[key][0]),shown);
   }
   A.I18N['k.hjbad'].forEach((t,i)=>assert.match(t,[/pueden quedar muy sobrestimados/,/may be strongly overestimated/,/podem ficar muito superestimados/][i]));
+});
+
+test('Sin cuelgues con escalas no finitas: De Glee (vista de datos) con L o A infinitos y recuperación con tp = 1e300',()=>{
+  // en un proceso aparte con tiempo límite, porque antes el bucle de marcas no terminaba (más de 8 s, la pestaña quedaba colgada)
+  const code=`const {loadApp}=require(${JSON.stringify(path.join(__dirname,'helpers','load-app.js'))}); const A=loadApp(), s=A.st(); s.lang='es';
+    const out=[], t0=Date.now(); A.method('deglee'); s.opt.view='data'; A.example(0); out.push(A.K.deglee.draw(800,500).svg);
+    for(const k of ['L','A']){ const m=A.DS().m.deglee, v=m[k]; m[k]=Infinity; m.auto=false; out.push(A.K.deglee.draw(800,500).svg); m[k]=v; }
+    for(const mk of ['recline','reccurve']){ A.method(mk); A.example(2); Object.assign(A.DS(),{tp:'1e300',txt:'0,000000001\\t0,5\\n0,00000001\\t0,4\\n0,0000001\\t0,3'}); out.push(A.K[mk].draw(800,500).svg); }
+    console.log(JSON.stringify({ms:Date.now()-t0,n:out.length,nan:out.some(x=>/NaN/.test(x))}));`;
+  const p=spawnSync(process.execPath,['-e',code],{timeout:30000,encoding:'utf8'});
+  assert.equal(p.signal,null,'el dibujo no terminó'); assert.equal(p.status,0,p.stderr);
+  const o=JSON.parse(p.stdout.trim().split('\n').pop()); assert.equal(o.n,5); assert.equal(o.nan,false); assert.ok(o.ms<5000,`tardó ${o.ms} ms`);
 });
