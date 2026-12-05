@@ -220,9 +220,8 @@ function semilog(pts,origin){
   return linfit(pts.map(p=>Math.log10(p.x)),pts.map(p=>p.y),origin);
 }
 
-// Corrección de Jacob para acuífero libre (D: espesor saturado inicial). s ≥ D es imposible (el nivel llegaría a la base del
-// acuífero: D o las unidades están mal) y ahí s′ dejaría de crecer con s, hasta anularse en 2D: devuelve NaN para descartar el punto.
-const corrLibre=(s,D)=>D>0?(s<D?s-s*s/(2*D):NaN):s;
+// Corrección de Jacob para acuífero libre
+const corrLibre=(s,D)=>D>0?s-s*s/(2*D):s;
 
 // Ensayo escalonado: Hantush-Bierschenk
 // data: [{t (desde el inicio del ensayo), s}], steps: [{t0, Q}], dur, dt, tfit (tiempos en la misma unidad)
