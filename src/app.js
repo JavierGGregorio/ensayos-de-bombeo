@@ -119,20 +119,22 @@ function parse(txt){
   return out;
 }
 function tpts(ds,o,corr){
-  const D=num(ds.D), off=o.off||[];
-  return parse(o.txt).map(p=>{ let s=p.b; if(corr&&D>0) s=Core.corrLibre(s,D); return {t:p.a,s,raw:p.b,i:p.i,on:!off.includes(p.i),td:p.a/tf(ds)}; }).filter(p=>p.t>0);
+  const D=num(ds.D), off=new Set(o.off||[]), f=tf(ds);
+  return parse(o.txt).map(p=>{ let s=p.b; if(corr&&D>0) s=Core.corrLibre(s,D); return {t:p.a,s,raw:p.b,i:p.i,on:!off.has(p.i),td:p.a/f}; }).filter(p=>p.t>0);
 }
 const inR=(v,rg)=>!rg||(v>=rg[0]*0.99999&&v<=rg[1]*1.00001);
 function toggle(h,i){ const s=new Set(h.off||[]); s.has(i)?s.delete(i):s.add(i); h.off=[...s]; }
 
 // Derivada logarítmica de Bourdet (L en unidades de ln t)
 function bourdet(P,L=0.2){
-  const p=P.filter(q=>q.t>0).slice().sort((a,b)=>a.t-b.t), n=p.length, out=[];
-  for(let i=1;i<n-1;i++){
-    const x=Math.log(p[i].t);
-    let j=i-1; while(j>0&&x-Math.log(p[j].t)<L) j--;
-    let k=i+1; while(k<n-1&&Math.log(p[k].t)-x<L) k++;
-    const d1=x-Math.log(p[j].t), d2=Math.log(p[k].t)-x;
+  const p=P.filter(q=>q.t>0).slice().sort((a,b)=>a.t-b.t), n=p.length, out=[], lt=p.map(q=>Math.log(q.t));
+  // j: último punto (≥ 1) a L o más antes de i, si no 0; k: primer punto (≤ n−2) a L o más después de i, si no n−1.
+  // Ambos solo avanzan con i, así que el cálculo es lineal también con series de registradores de miles de puntos.
+  for(let i=1,j=0,k=1;i<n-1;i++){
+    const x=lt[i];
+    while(j<i-1&&x-lt[j+1]>=L) j++;
+    if(k<=i) k=i+1; while(k<n-1&&lt[k]-x<L) k++;
+    const d1=x-lt[j], d2=lt[k]-x;
     if(!(d1>0&&d2>0)) continue;
     const m1=(p[i].s-p[j].s)/d1, m2=(p[k].s-p[i].s)/d2;
     out.push({t:p[i].t,d:(m1*d2+m2*d1)/(d1+d2)});
@@ -141,10 +143,11 @@ function bourdet(P,L=0.2){
 }
 
 // Curvas tipo adimensionales en memoria: W y dW/d ln(1/u) en función de log10(1/u)
+// Se descarta la usada hace más tiempo (LRU): las curvas de la familia, pedidas en cada cuadro, no se recalculan al mover un control
 const CC=new Map();
 function fcurve(key,f,l0=-1.5,l1=10){
-  if(CC.has(key)) return CC.get(key);
-  if(CC.size>160) CC.clear();
+  if(CC.has(key)){ const c=CC.get(key); CC.delete(key); CC.set(key,c); return c; }
+  if(CC.size>160) CC.delete(CC.keys().next().value);
   const c=[], n=Math.round((l1-l0)/0.025);
   for(let i=0;i<=n;i++){ const lx=l0+i*0.025; c.push({lx,w:f(10**-lx)}); }
   for(let i=0;i<c.length;i++){ const a=c[Math.max(0,i-1)], b=c[Math.min(c.length-1,i+1)]; c[i].dw=(b.w-a.w)/((b.lx-a.lx)*LN10); }
