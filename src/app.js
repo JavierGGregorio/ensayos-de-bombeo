@@ -1622,7 +1622,9 @@ function up(){
   svg.classList.remove('drag');
   const zb=svg.querySelector('rect.zb'); if(zb) zb.remove();
   if(drag.box&&drag.moved){ if(drag.e&&geo&&geo.zoom) boxZoom(drag.m,drag.e); drag=null; return; }
-  if(!drag.moved&&geo&&geo.picks){ let best=null, bd=14; for(const p of geo.picks){ const d=Math.hypot(p.px-drag.m.x,p.py-drag.m.y); if(d<bd){ bd=d; best=p; } } if(best){ best.toggle(); draw(); } }
+  // un toque sobre un punto lo excluye o lo incluye y rehace el ajuste automático: se dibuja ya sin el marco congelado al presionar (en
+  // el ábaco, pointerdown llama a drag.start), que con el ajuste nuevo podía dejar puntos fuera del gráfico hasta el próximo dibujo
+  if(!drag.moved&&geo&&geo.picks){ let best=null, bd=14; for(const p of geo.picks){ const d=Math.hypot(p.px-drag.m.x,p.py-drag.m.y); if(d<bd){ bd=d; best=p; } } if(best){ if(geo.drag&&geo.drag.end) geo.drag.end(); best.toggle(); draw(); } }
   if(geo&&geo.drag&&geo.drag.end) geo.drag.end();
   const mv=drag.moved; drag=null; // el último dibujo va sin arrastre: al soltar una barra, ensureType rehace el ajuste automático
   if(mv) draw();

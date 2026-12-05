@@ -153,3 +153,18 @@ test('Boulton sobre datos sin drenaje diferido con ruido: S no se da cuando no q
     else { assert.ok(m.seS>Math.LN10); assert.ok(bads(r).includes(`S queda muy incierto (${A.sci(S,3)}, con un error estándar de más de un factor 10): estos datos no lo determinan.`)); }
   }
 });
+
+test('toque sobre un punto en el ábaco: el gráfico con el ajuste rehecho es el de un dibujo normal, no el marco congelado al presionar',()=>{
+  // Theis (ejemplo, línea 27 con el descenso ×5) y De Glee (línea 2 ×4): al excluir el punto anómalo se rehace el ajuste y los datos se
+  // mueven, pero el dibujo del toque usaba los rangos de 1/u y W congelados en pointerdown (puntos fuera del gráfico hasta otro dibujo)
+  const U=loadApp(); U.els.plot.clientWidth=800; U.els.plot.clientHeight=500;
+  const ptr=(type,x,y)=>U.fire('plot',type,{clientX:x,clientY:y,pointerId:1}), nz=x=>x.replace(/cp\d+/g,'cp'); // el id del recorte cambia en cada dibujo
+  const s=U.st(); s.lang='es'; Object.assign(s.opt,{res:'s',fix:false,view:'abaco',deriv:false});
+  for(const [mk,line,f] of [['theis',26,5],['deglee',1,4]]){
+    U.method(mk); const ds=U.example(0), o=ds.obs?U.obsOf(ds):ds; (ds.obs||[ds]).forEach(x=>x.m={});
+    const L=o.txt.split('\n'), c=L[line].split('\t'); c[1]=String(U.num(c[1])*f).replace('.',','); L[line]=c.join('\t'); o.txt=L.join('\n'); o.off=[];
+    U.draw(); const before=nz(U.els.plot.innerHTML), p=U.K[U.METHODS[mk].kind].draw(800,500).geo.picks[line];
+    ptr('pointerdown',p.px,p.py); ptr('pointerup',p.px,p.py); assert.deepEqual(o.off,[line],mk);
+    const tapped=nz(U.els.plot.innerHTML); U.draw(); assert.notEqual(tapped,before,mk); assert.equal(tapped,nz(U.els.plot.innerHTML),mk);
+  }
+});
