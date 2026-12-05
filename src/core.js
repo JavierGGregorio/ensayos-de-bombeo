@@ -379,7 +379,7 @@ function rorabaugh(Qs,ss,B0,C0){
   const r=lm(res,[B0,Math.log(Math.max(C0,1e-30)),2],{lo:[-Infinity,-200,1],hi:[Infinity,50,4]});
   // suma de cuadrados con P fijo y B, C por mínimos cuadrados lineales (Infinity si C ≤ 0)
   const sP=P=>{ const X=Qs.map(Q=>Q**P); let a=0,b=0,c=0,d=0,e=0; Qs.forEach((Q,i)=>{ a+=Q*Q; b+=Q*X[i]; c+=X[i]*X[i]; d+=Q*ss[i]; e+=X[i]*ss[i]; }); const D=a*c-b*b, B=(d*c-e*b)/D, C=(a*e-b*d)/D; return C>0?Qs.reduce((s,Q,i)=>s+(ss[i]-B*Q-C*X[i])**2,0):Infinity; };
-  const C=Math.exp(r.p[1]), P=r.p[2], ok=C0>0&&P>1.001&&P<3.999&&r.p[1]>-199.9&&r.p[1]<49.9&&C*Math.max(...Qs)**P>=1e-3*Math.max(...ss)&&(Qs.length<4||r.se[2]<0.5)&&sP(1.001)>=r.sse&&sP(3.999)>=r.sse;
+  const C=Math.exp(r.p[1]), P=r.p[2], ok=C0>0&&P>1.001&&P<3.999&&r.p[1]>-199.9&&r.p[1]<49.9&&C*Qs.reduce((a,v)=>Math.max(a,v),-Infinity)**P>=1e-3*ss.reduce((a,v)=>Math.max(a,v),-Infinity)&&(Qs.length<4||r.se[2]<0.5)&&sP(1.001)>=r.sse&&sP(3.999)>=r.sse;
   return {B:r.p[0],C:ok?C:NaN,P:ok?P:NaN,rms:r.rms,ok};
 }
 
