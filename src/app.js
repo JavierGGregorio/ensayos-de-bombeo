@@ -281,7 +281,7 @@ function frame(W,H,o){
   }
   g+=`<rect class="ax" x="${L}" y="${T}" width="${pw}" height="${ph}"/>`;
   g+=`<text x="${L+pw/2}" y="${H-6}" text-anchor="middle">${esc(o.xl)}</text>`;
-  g+=`<text transform="translate(13 ${T+ph/2}) rotate(-90)" text-anchor="middle">${esc(o.yl)}</text>`;
+  g+=`<text transform="translate(13 ${T+ph/2}) rotate(-90)" text-anchor="middle">${esc(sm&&o.yls||o.yl)}</text>`; // yls: título corto para gráficos angostos
   const id='cp'+(++clipN);
   return {L,R,T,B,pw,ph,X,Y,ix,iy,x0,x1,y0,y1,g,sm,clip:`<defs><clipPath id="${id}"><rect x="${L}" y="${T}" width="${pw}" height="${ph}"/></clipPath></defs><g clip-path="url(#${id})">`};
 }
@@ -474,7 +474,7 @@ K.type={
     const m=ensureType(ds,o); if(!m) return empty(W,H,tr('msg.nodata'));
     const type=M().type, P=tpts(ds,o,M().corr).filter(p=>p.s>0), dv=st.opt.deriv?bourdet(P.filter(p=>p.on)).filter(d=>d.d>0):[];
     const [x0,x1]=logR(P.map(p=>p.t)), [y0,y1]=logR([...P.map(p=>p.s),...dv.map(d=>d.d)]);
-    const F=frame(W,H,{xlog:1,ylog:1,x:[x0,x1],y:[y0,y1],top:1,right:1,xl:tr('ax.t',tuL(ds)),yl:tr(M().corr&&num(ds.D)>0?'ax.sc':'ax.s')});
+    const F=frame(W,H,{xlog:1,ylog:1,x:[x0,x1],y:[y0,y1],top:1,right:1,xl:tr('ax.t',tuL(ds)),yl:tr(M().corr&&num(ds.D)>0?'ax.sc':'ax.s'),yls:M().corr&&num(ds.D)>0?'s′ (m)':''});
     const Bt=m.B*tf(ds), A=m.A;
     let g=F.g+rangeShade(F,m.rg)+F.clip, ex='';
     for(let k=Math.floor(x0-Math.log10(Bt))-1;k<=Math.ceil(x1-Math.log10(Bt))+1&&isFinite(k);k++){ const x=F.X(10**k*Bt); if(!(x>=F.L-1&&x<=F.L+F.pw+1)) continue; g+=`<line class="ov" x1="${x}" x2="${x}" y1="${F.T}" y2="${F.T+F.ph}"/>`; ex+=`<text class="ovt" x="${x}" y="${F.T-9}" text-anchor="middle">${tickLog(k)}</text>`; }
@@ -581,7 +581,7 @@ K.jacob={
     let [x0,x1]=logR(P.map(p=>p.t));
     if(j){ const l0=Math.floor(Math.log10(j.t0*tf(ds))); if(l0<x0&&l0>=x0-2) x0=l0; }
     const [y0,y1,ys]=linR(0,maxOf(P.map(p=>p.s))*1.06,6);
-    const sc=M().corr&&num(ds.D)>0?'s′':'s', F=frame(W,H,{xlog:1,x:[x0,x1],y:[y0,y1],ys,inv:st.opt.inv,xl:tr('ax.t',tuL(ds)),yl:tr(sc==='s′'?'ax.sc':'ax.s')});
+    const sc=M().corr&&num(ds.D)>0?'s′':'s', F=frame(W,H,{xlog:1,x:[x0,x1],y:[y0,y1],ys,inv:st.opt.inv,xl:tr('ax.t',tuL(ds)),yl:tr(sc==='s′'?'ax.sc':'ax.s'),yls:sc==='s′'?'s′ (m)':''});
     let g=F.g+rangeShade(F,m.rg)+F.clip;
     if(j){
       const sAt=t=>j.a+j.b*Math.log10(t/tf(ds)), ta=10**x0, tb=10**x1;
@@ -1495,7 +1495,10 @@ function draw(){
 }
 function info(){
   const k=K[M().kind], r=k.res();
-  $('readout').innerHTML=r?r.cells.map(c=>`<div><span>${esc(c[0])}</span><b class="big${c[1].replace(/<[^>]+>/g,'').length>11?' long':''}">${c[1]}</b></div>`).join(''):'';
+  // valores largos con letra más chica y en varias líneas; con '≥ ' o '≤ ' delante (forma en una cota) desde 10 caracteres: '≥ 1874208 d'
+  // y '≤ 0,0000563' se salían de la tarjeta y tapaban el número siguiente
+  const lg=v=>v.length>(/^[≥≤]/.test(v)?9:11);
+  $('readout').innerHTML=r?r.cells.map(c=>`<div><span>${esc(c[0])}</span><b class="big${lg(c[1].replace(/<[^>]+>/g,''))?' long':''}">${c[1]}</b></div>`).join(''):'';
   // Primero la aplicación a los datos; debajo, la explicación del método, las hipótesis y las ecuaciones
   const mb=methodHTML(st.method);
   // sin resultado (p. ej. Jacob corregido sin recta) igual se avisa si el descenso máximo alcanza el espesor inicial D

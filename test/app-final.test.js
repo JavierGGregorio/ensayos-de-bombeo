@@ -196,3 +196,25 @@ test('textos: T con la constante que se usa (ln 10 = 2,3026), r/L con 4 cifras y
   assert.ok(U.I18N['ft.note'][0].endsWith('W(u, r/L) por serie (r/L ≤ 1) o por cuadratura de Gauss-Legendre (r/L > 1) y la función de Boulton por inversión de Laplace (Talbot) o, para u ≥ 3, con la función J de Goldstein.'));
   assert.ok(U.I18N['x.boulton'][1].endsWith('In the classic method early data are matched to an A curve and late data to the B curve with the same r/B; here the full solution is fitted, giving T, S, Sy and the drainage factor B.'));
 });
+
+test('presentación: valores con ≥/≤ largos en letra chica y título corto del eje de s′ en gráficos angostos',()=>{
+  // Walton y Boulton sobre series de Theis con ruido (e2e): '≥ 1874208 d' y '≤ 0,0000563' tienen 11 caracteres y quedaban con la
+  // letra grande sin cortes, más anchos que la tarjeta (160 y 171 px en 142 px a 1280 px de ancho)
+  const s=A.st(); s.lang='es'; Object.assign(s.opt,{res:'s',fix:false,view:'abaco'});
+  const t=[0.5,1,1.5,2,3,4,5,7,10,15,20,30,45,60,90,120,180,240,360,480,720];
+  const w3=[0.188,0.273,0.323,0.354,0.410,0.446,0.474,0.518,0.560,0.615,0.655,0.707,0.757,0.795,0.846,0.884,0.939,0.979,1.032,1.070,1.119];
+  const b6=[0.189,0.273,0.322,0.355,0.410,0.445,0.472,0.517,0.560,0.618,0.654,0.706,0.758,0.797,0.847,0.884,0.942,0.978,1.030,1.070,1.120];
+  let n=0;
+  for(const [mk,d] of [['walton',w3],['boulton',b6]]){
+    well(mk,t.map((x,i)=>x+'\t'+d[i]).join('\n'),{Q:'9.12',Qu:'86.4'}); A.info();
+    for(const [,cls,v] of A.els.readout.innerHTML.matchAll(/<b class="([^"]*)">(.*?)<\/b><\/div>/g)){ const x=v.replace(/<[^>]+>/g,'');
+      if(/^[≥≤]/.test(x)&&x.length>9){ n++; assert.equal(cls,'big long',`${mk}: ${x}`); } else if(x.length<=9) assert.equal(cls,'big',`${mk}: ${x}`); }
+  }
+  assert.ok(n>=2,`${n} valores con ≥/≤ de más de 9 caracteres`);
+  // Theis y Jacob corregidos en la vista de datos a 360 px: 'Descenso corregido s′ (m)' tapaba la marca 0,01; en los angostos va 's′ (m)'
+  for(const mk of ['theisL','jacobL']){ s.opt.view='data'; const k=A.method(mk), ds=A.example(0); ds.obs.forEach(o=>o.m={});
+    const yt=W=>k.draw(W,W<520?560:500).svg.match(/rotate\(-90\)" text-anchor="middle">([^<]*)</)[1];
+    assert.equal(yt(360),'s′ (m)',mk); assert.equal(yt(800),'Descenso corregido s′ (m)',mk); }
+  const k=A.method('theis'), ds=A.example(0); ds.obs.forEach(o=>o.m={}); assert.match(k.draw(360,560).svg,/rotate\(-90\)" text-anchor="middle">Descenso s \(m\)</);
+  s.opt.view='abaco';
+});
