@@ -969,8 +969,12 @@ function sub(n){ return String(n).split('').map(c=>SUB[c]).join(''); }
 function simData(ds){
   const T=num(ds.T), S=num(ds.S), t=num(ds.t), rw=num(ds.rw)||0.1, bx=num(ds.bx)||0;
   const wells=parse(ds.wells).filter(p=>isFinite(p.c)).map(p=>({x:p.a,y:p.b,Q:p.c}));
-  // puntos de control: nombre, x, y con los mismos separadores que los datos (cols), así que también se pegan en CSV (sin las columnas vacías del final: 'a, 40, 40,')
-  const pts=String(ds.pts||'').split(/\r\n?|\n/).map(l=>{ const tk=cols(l); while(tk.length&&tk[tk.length-1]==='') tk.pop(); return tk; }).filter(tk=>tk.length>=3&&isFinite(num(tk[tk.length-1]))&&isFinite(num(tk[tk.length-2]))).map(tk=>({name:tk.slice(0,-2).join(' '),x:num(tk[tk.length-2]),y:num(tk[tk.length-1])}));
+  // puntos de control: nombre, x, y con los mismos separadores que los datos (cols), así que también se pegan en CSV (sin las columnas vacías del final: 'a, 40, 40,').
+  // Con un espacio en el nombre cols parte en los espacios ('Pozo 1,40,30' → 'Pozo', '1,40,30'): si la línea tiene comas, ni tabuladores ni punto y coma, y
+  // así no termina en dos números, se parte en las comas cuando eso da tres columnas ('"Pozo 1",40,30'); el nombre va sin coma final, comillas ni espacios repetidos ('Pozo 1, 40, 30')
+  const end=tk=>{ while(tk.length&&tk[tk.length-1]==='') tk.pop(); return tk; }, xy=tk=>tk.length>=3&&tk.slice(-2).every(t=>!/\s/.test(t)&&isFinite(num(t)));
+  const pts=String(ds.pts||'').split(/\r\n?|\n/).map(l=>{ let tk=end(cols(l)); if(!xy(tk)&&/,/.test(l)&&!/[\t;]/.test(l)){ const c=end(l.trim().split(/\s*,\s*/)); if(c.length===3&&xy(c)) tk=c; } return tk; })
+    .filter(xy).map(tk=>({name:tk.slice(0,-2).join(' ').replace(/\s+/g,' ').replace(/,$/,'').replace(/^(["'])(.*)\1$/,'$2'),x:num(tk[tk.length-2]),y:num(tk[tk.length-1])}));
   const bnd={type:ds.bnd||'none',x:bx};
   const ok=T>0&&S>0&&t>0&&wells.length>0;
   const sAt=(x,y)=>Core.superpose(T,S,t,wells,bnd,x,y,rw);

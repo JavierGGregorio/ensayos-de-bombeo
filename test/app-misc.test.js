@@ -140,7 +140,7 @@ test('escalonado: con B ≤ 0 un aviso explica por qué no hay eficiencia; las l
 
 /* ---------- Simulador ---------- */
 
-test('simulador: los puntos de control de los CSV de los ejemplos 13 y 14 se pegan (antes no se leía ninguno)',()=>{
+test('simulador: los puntos de control de los CSV de los ejemplos 13 y 14 se pegan (antes no se leía ninguno), también con espacios en el nombre',()=>{
   const fs=require('fs'), path=require('path'), ex=f=>fs.readFileSync(path.join(__dirname,'..','examples',f),'utf8');
   // descensos de referencia con E1 de mpmath (superposición de Theis, con el pozo imagen de recarga en el ejemplo 14)
   for(const [e,n,ref] of [[0,'13',{a:1.0648212231,b1:1.0428891875,b2:1.0428891875,b3:1.0428891875,b4:1.0428891875}],[1,'14',{rw:0.659601505768,P10:0.254423529427}]]){
@@ -152,9 +152,17 @@ test('simulador: los puntos de control de los CSV de los ejemplos 13 y 14 se peg
   }
   // separadores: CSV con o sin espacios (sin la coma en el nombre) y con una coma final, punto y coma, tabuladores y nombre con espacio
   const ds=A.example(0);
-  for(const [l,p] of [['a, 40, 40',{name:'a',x:40,y:40}],['a,40,40,',{name:'a',x:40,y:40}],['b1;40;0',{name:'b1',x:40,y:0}],['Pozo 1\t40,5\t30',{name:'Pozo 1',x:40.5,y:30}]]){
+  for(const [l,p] of [['a, 40, 40',{name:'a',x:40,y:40}],['a,40,40,',{name:'a',x:40,y:40}],['b1;40;0',{name:'b1',x:40,y:0}],['Pozo 1\t40,5\t30',{name:'Pozo 1',x:40.5,y:30}],
+    // CSV con espacios en el nombre: antes no daban punto, o el nombre quedaba con la coma ('Pozo 1,')
+    ['Pozo 1,40,30',{name:'Pozo 1',x:40,y:30}],['Pozo 1,40.5,30',{name:'Pozo 1',x:40.5,y:30}],['Pozo 1, 40.5, 30',{name:'Pozo 1',x:40.5,y:30}],['"Pozo 1",40,30',{name:'Pozo 1',x:40,y:30}],
+    ['Pozo 1, 40, 30',{name:'Pozo 1',x:40,y:30}],['Pozo 1 , 40 , 30,',{name:'Pozo 1',x:40,y:30}],
+    // sin cambios: espacios con coma decimal y nombre con coma
+    ['b1 40,5 30,2',{name:'b1',x:40.5,y:30.2}],['Pozo 1, norte 40 30',{name:'Pozo 1, norte',x:40,y:30}]]){
     ds.pts=l; assert.deepEqual(A.simData(ds).pts,[p],l);
   }
+  ds.pts='nombre,x,y\nPozo 1,40,30\nP 10,60,0'; assert.deepEqual(A.simData(ds).pts.map(p=>[p.name,p.x,p.y]),[['Pozo 1',40,30],['P 10',60,0]],'CSV con encabezado');
+  // comas como separador y como decimal en la misma línea: ambiguo, no se lee (como antes)
+  ds.pts='Pozo 1,40,5,30,2'; assert.deepEqual(A.simData(ds).pts,[]);
 });
 
 /* ---------- Datos pegados ---------- */
