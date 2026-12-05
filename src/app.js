@@ -84,21 +84,24 @@ function fresh(lang){
 }
 // Estado leído (del almacenamiento o de un archivo de proyecto): se completa con los valores por omisión y se validan sus conjuntos de
 // datos, porque un archivo editado a mano (o de otra herramienta) podía dejar métodos que fallaban o la página sin poder abrirse.
-// Un conjunto sin sus datos (lista de pozos vacía, texto ausente) vuelve al ejemplo; los campos que faltan quedan vacíos (las unidades y
-// el borde, como en el ejemplo); el pozo activo, los puntos excluidos, los tramos (dos tiempos positivos crecientes), t* y la forma se validan
+// Un conjunto sin sus datos (lista de pozos vacía, texto ausente) vuelve al ejemplo y se cuenta (devuelve cuántos: un archivo así no se
+// abre, al cargar la página se conservan los demás); los campos que faltan quedan vacíos (las unidades y el borde, como en el ejemplo); el
+// pozo activo, los puntos excluidos, los tramos (dos tiempos positivos crecientes), t* y la forma se validan
 function adopt(j,lang){
   const base=fresh(LI[j.lang]!==undefined?j.lang:lang); st={...base,...j,opt:{...base.opt,...j.opt},fs:{...base.fs,...j.fs},info:{...base.info,...j.info},ds:{...base.ds,...j.ds}};
   if(LI[st.lang]===undefined) st.lang=base.lang; if(!METHODS[st.method]) st.method='theis'; st.group=(GROUPS.find(g=>g.m.includes(st.method))||GROUPS[0]).k;
   const str=v=>typeof v==='string'||typeof v==='number', pos=v=>typeof v==='number'&&v>0&&v<Infinity, obj=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
   const fm=h=>{ if(!Array.isArray(h.off)) h.off=[]; if(!obj(h.m)) h.m={}; for(const k in h.m){ const m=h.m[k]; if(!obj(m)){ delete h.m[k]; continue; }
     if(m.rg!=null&&!(Array.isArray(m.rg)&&m.rg.length===2&&m.rg.every(pos)&&m.rg[0]<m.rg[1])) m.rg=null; if(m.ts!=null&&!pos(m.ts)) m.ts=null; if(m.sh!=null&&!(Array.isArray(m.sh)&&m.sh.every(pos))) delete m.sh; } };
+  let bad=0;
   for(const k in DSTYPE){
     const t=DSTYPE[k], d=st.ds[k], ex=base.ds[k];
-    if(!obj(d)||(t==='time'?!(Array.isArray(d.obs)&&d.obs.length&&d.obs.every(obj)):t==='sim'?!(str(d.wells)&&str(d.pts)):!str(d.txt)||t==='step'&&!str(d.Qs))){ st.ds[k]=ex; continue; }
+    if(!obj(d)||(t==='time'?!(Array.isArray(d.obs)&&d.obs.length&&d.obs.every(obj)):t==='sim'?!(str(d.wells)&&str(d.pts)):!str(d.txt)||t==='step'&&!str(d.Qs))){ st.ds[k]=ex; bad++; continue; }
     for(const f in ex) if(typeof ex[f]==='string'&&!str(d[f])) d[f]=/^(Qu|Tu|bnd)$/.test(f)?ex[f]:'';
     if(t==='time'){ d.act=Math.max(0,Math.min(d.obs.length-1,Math.floor(+d.act)||0)); d.obs.forEach((o,i)=>{ for(const f of ['name','r','txt']) if(!str(o[f])) o[f]=f==='name'?'P'+(i+1):''; fm(o); }); }
     else if(t==='sim'){ if(!obj(d.m)) d.m={}; } else fm(d);
   }
+  return bad;
 }
 function load(){
   try{ const j=JSON.parse(localStorage.getItem(STORE)||'null'); if(j&&j.v===3&&j.ds){ adopt(j,'es'); return; } }catch(e){}
@@ -1590,7 +1593,7 @@ side.addEventListener('click',e=>{
 $('iFile').addEventListener('change',async()=>{
   const f=$('iFile').files[0]; if(!f) return;
   const prev=st; // un archivo que no se puede abrir (o dibujar) deja el proyecto que estaba, también en el almacenamiento
-  try{ const j=JSON.parse(await f.text()); if(!j||j.v!==3||!j.ds) throw 0; adopt(j,st.lang); applyStatic(); renderAll(); say(tr('msg.opened'),true); }
+  try{ const j=JSON.parse(await f.text()); if(!j||j.v!==3||!j.ds||adopt(j,st.lang)) throw 0; applyStatic(); renderAll(); say(tr('msg.opened'),true); }
   catch(e){ st=prev; applyStatic(); renderAll(); say(tr('msg.badfile')); }
   $('iFile').value='';
 });

@@ -65,10 +65,14 @@ test('estado guardado o archivo de proyecto inválido: se valida al cargarlo, un
   const b2=boot(stateWith(s=>{ s.ds['conf.time'].obs[0].name='Otro'; }),core);
   assert.ok(n>1&&b2.store.ds['conf.time'].obs[0].name!=='Otro'); assert.match(b2.els.readout.innerHTML,/m²\/d/);
   // archivo de proyecto con entradas inválidas: pozo activo −3 en Walton, tramo [null, 3] en Jacob, t* de texto en el pozo imagen, un pozo
-  // sin datos ni r, conjuntos de recuperación y escalonado vacíos, puntos excluidos que no son una lista: se abre y todo se dibuja
+  // sin datos ni r, puntos excluidos que no son una lista: se abre y todo se dibuja
   const f=JSON.parse(stateWith(s=>{ s.ds['leaky.time'].act=-3; s.ds['conf.time'].obs[0].m={jacob:{rg:[null,3]}}; s.ds['bar.time'].obs[0].m={imgdist:{rg:[1,10],ts:'x'}};
-    s.ds['conf.time'].obs.push({name:'P9'}); s.ds.rec={}; s.ds.step={}; s.ds['leaky.dist'].off=7; s.method='walton'; s.group='leaky'; }));
+    s.ds['conf.time'].obs.push({name:'P9'}); s.ds['leaky.dist'].off=7; s.method='walton'; s.group='leaky'; }));
   const open=async j=>{ A.els.iFile.files=[{text:async()=>j}]; await A.els.iFile.listeners.change[0](); };
+  // un archivo con un conjunto sin datos (pozos vacíos, recuperación o escalonado vacíos) no se abre y deja el proyecto que estaba (antes
+  // quedaba en memoria y se guardaba con la siguiente acción)
+  for(const g of [s=>{ s.ds['conf.time'].obs=[]; },s=>{ s.ds.rec={}; },s=>{ s.ds.step=null; }]){
+    const prev=A.st(); await open(stateWith(g)); assert.equal(A.els.msg.textContent,'El archivo no es un proyecto válido.'); assert.equal(A.st(),prev); }
   await open(JSON.stringify(f)); assert.equal(A.els.msg.textContent,'Proyecto abierto.');
   const s=A.st(); assert.equal(s.ds['leaky.time'].act,0); assert.deepEqual(s.ds['leaky.dist'].off,[]); const p9=s.ds['conf.time'].obs.at(-1); assert.ok(p9.name==='P9'&&p9.txt===''&&p9.r===''&&Array.isArray(p9.off));
   for(const mk of Object.keys(A.METHODS)) for(const view of ['abaco','data']){ s.opt.view=view; const k=A.method(mk); const o=k.draw(800,500), r=k.res();
