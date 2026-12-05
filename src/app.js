@@ -500,7 +500,7 @@ K.type={
     let h=`<h2>${esc(tr('k.t.type'))} · ${esc(tr('m.'+st.method))}</h2>`;
     if(M().corr) h+=`<p>${esc(D>0?tr('k.corr',sig(D,3)):tr('k.needD'))}</p>`;
     if(sD) h+=`<p class="bad">${esc(sD)}</p>`;
-    h+=`<p>${esc(tr('k.mp',sig(m.A,4),sig(Bt,4),tuL(ds)))}</p>`;
+    h+=`<p>${esc(tr('k.mp',sig(m.A,4),sig(Bt,4),tuL(ds),sc))}</p>`;
     h+=`<p class="eq">T = Q·W / (4π·${sc}) = ${fmt(Q,1)} m³/d · 1 / (4π · ${sig(m.A,4)} m) = <b>${sig(T,3)} m²/d</b></p>`;
     h+=`<p class="eq">S = 4·T·t·u / r² = 4 · ${sig(T,3)} · ${sci(m.B,4)} d · 1 / (${sig(r,3)} m)² = <b>${sci(S,3)}</b></p>`+extra;
     if(cur||!m.auto) notes.unshift(au?tr('k.auto',st.opt.res==='s'?tr('o.res.s'):tr('o.res.log'),sig(eT,2),fS(eS)):tr('k.manual'));
@@ -571,12 +571,12 @@ K.jacob={
     let h=`<h2>${esc(tr('k.t.jacob'))}</h2>`;
     if(M().corr) h+=`<p>${esc(D>0?tr('k.corr',sig(D,3)):tr('k.needD'))}</p>`;
     if(sD) h+=`<p class="bad">${esc(sD)}</p>`;
-    h+=`<p>${esc(tr('k.jline',sig(m.rg[0],3),sig(m.rg[1],3),tuL(ds),sig(j.b,4),sig(t0,4)))}</p>`;
+    h+=`<p>${esc(tr(sc==='s′'?'k.jlineC':'k.jline',sig(m.rg[0],3),sig(m.rg[1],3),tuL(ds),sig(j.b,4),sig(t0,4)))}</p>`;
     h+=lineP(tr('k.xlogt',tuL(ds)),sc,j.a-j.b*Math.log10(tf(ds)),j.b,j.r2);
     h+=`<p class="eq">T = 2,303·Q / (4π·Δ${sc}) = 2,303 · ${fmt(Q,1)} m³/d / (4π · ${sig(j.b,4)} m) = <b>${sig(j.T,3)} m²/d</b></p>`.replace('2,303',st.lang==='en'?'2.303':'2,303').replace('2,303',st.lang==='en'?'2.303':'2,303');
     h+=`<p class="eq">S = 2,25·T·t₀ / r² = 2,25 · ${sig(j.T,3)} · ${sci(j.t0,4)} d / (${sig(r,3)} m)² = <b>${sci(j.S,3)}</b></p>`.replace(/2,25/g,st.lang==='en'?'2.25':'2,25');
     h+=`<p class="${ok?'ok':'bad'}">${esc(tr(ok?'k.uok':'k.ubad',sci(j.umax,2),fmt(num(st.opt.ulim),2)))}</p>`;
-    if(st.opt.deriv) h+=`<p class="note">${esc(tr('k.deriv',sig(j.b/LN10,3)))}</p>`;
+    if(st.opt.deriv) h+=`<p class="note">${esc(tr('k.deriv',sig(j.b/LN10,3),sc))}</p>`;
     const c1=fmt(2.303,3), c2=fmt(2.25,2), calcT=[`T = ${c1}·Q/(4·pi·d${sc}) = ${c1}·${fmt(Q,1)}/(4·pi·${sig(j.b,4)}) = ${sig(j.T,3)} m²/d`,`S = ${c2}·T·t0/r² = ${c2}·${sig(j.T,3)}·${sci(j.t0,4)} d/${sig(r,3)}² = ${sci(j.S,3)}`,sD,tr(ok?'k.uok':'k.ubad',sci(j.umax,2),fmt(num(st.opt.ulim),2))].filter(Boolean);
     return {cells,lines,calc:h,calcT,point:o};
   },
