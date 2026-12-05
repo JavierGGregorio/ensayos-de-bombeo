@@ -24,3 +24,16 @@ test('núcleo: K0 complejo con formas absurdas sin cuelgues, W(u, r/L) con r/L d
     const l=C.linfit(x,y); assert.equal(l.r2,1); assert.ok(Math.abs(l.a-0.1)<1e-15&&Math.abs(l.b)<1e-15);
   }
 });
+
+test('registradores de más de 120 000 filas: el dibujo, los resultados y la carga no desbordan la pila',()=>{
+  // 130 000 lecturas de Theis (T = 500 m²/d, S = 2·10⁻⁴, r = 30 m, Q = 1000 m³/d, cada 1 s durante 36 h): Math.min(...arreglo) con
+  // tantos valores lanzaba RangeError en ensureType, jacobDefault y los ejes (y la página no volvía a cargar si quedaban guardados)
+  const rows=Array.from({length:130000},(_,i)=>{ const t=(i+1)/60; return [t.toFixed(4),C.sTheis(1000,500,2e-4,30,t/1440).toFixed(3)]; }), txt=rows.map(r=>r.join('\t')).join('\n');
+  const s=A.st(); s.lang='es'; Object.assign(s.opt,{res:'s',fix:false,view:'data',deriv:true});
+  for(const mk of ['theis','jacob']){
+    const k=A.method(mk), ds=A.example(0); Object.assign(ds,{Q:'1000',Qu:'1',Tu:'1440',act:0}); ds.obs=[{name:'L',r:'30',txt,off:[],m:{}}];
+    const o=k.draw(800,500), r=k.res(); assert.ok(o.svg.length>0&&r,mk);
+    const T=+r.lines[0][1].replace(/ .*/,'').replace(',','.'); rel(T,500,0.01,mk+' T');
+    if(mk==='theis') assert.equal(r.lines.find(l=>l[0]==='Puntos usados')[1],String(rows.filter(r=>+r[1]>0).length));
+  }
+});

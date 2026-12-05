@@ -35,6 +35,8 @@ const nfmt=v=>{ const s=String(+(+v).toPrecision(10)); return st.lang==='en'?s:s
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const tickLog=k=>k>=-2&&k<=3?fmt(10**k,Math.max(0,-k)):'10'+sup(k);
 const LN10=Math.LN10, PI=Math.PI;
+// Mínimo y máximo de un arreglo sin Math.min(...a): con más de ~120 000 valores (un registrador) la llamada desbordaba la pila
+const minOf=a=>{ let m=Infinity; for(const v of a){ if(v!==v) return NaN; if(v<m) m=v; } return m; }, maxOf=a=>{ let m=-Infinity; for(const v of a){ if(v!==v) return NaN; if(v>m) m=v; } return m; };
 
 /* ---------- Definiciones ---------- */
 const GROUPS=[{k:'conf',m:['theis','jacob','thiem','jdist']},{k:'leaky',m:['walton','hj','deglee']},{k:'libre',m:['theisL','jacobL','boulton','dupuit']},{k:'rec',m:['recline','reccurve']},{k:'step',m:['hb']},{k:'sup',m:['sim','imgdist']}];
@@ -286,7 +288,7 @@ function initType(type,P,sh){
   // búsqueda en grilla de B con A óptimo en forma cerrada; es solo el punto de partida, así que bastan 40 puntos repartidos en log t
   P=logSub(P,40);
   const f=Core.TYPE[type].f; let best=null;
-  const t0=Math.log10(Math.min(...P.map(p=>p.t))), t1=Math.log10(Math.max(...P.map(p=>p.t)));
+  const t0=Math.log10(minOf(P.map(p=>p.t))), t1=Math.log10(maxOf(P.map(p=>p.t)));
   for(let lb=t0-4;lb<=t1+1;lb+=0.1){
     const B=10**lb, w=P.map(p=>f(B/p.t,sh));
     let sw=0,ww=0; P.forEach((p,i)=>{ sw+=p.s*w[i]; ww+=w[i]*w[i]; });
@@ -345,7 +347,7 @@ function ensureType(ds,o,now){
   const m=mst(o,st.method), ty=Core.TYPE[M().type];
   const P=tpts(ds,o,M().corr).filter(p=>p.s>0);
   if(!P.length) return null;
-  if(!m.rg) m.rg=[Math.min(...P.map(p=>p.t)),Math.max(...P.map(p=>p.t))];
+  if(!m.rg) m.rg=[minOf(P.map(p=>p.t)),maxOf(P.map(p=>p.t))];
   if(!m.sh||m.sh.length!==ty.shape.length) m.sh=ty.shape.map(s=>s.def);
   if(!(m.A>0&&m.B>0)) fitTypeNow(ds,o,m,true);
   else if(m.auto&&!now&&!(drag&&drag.h&&drag.moved)&&m.key!==typeKey(ds,o,m)&&!fitTypeNow(ds,o,m,true)) m.auto=false;
@@ -355,7 +357,7 @@ function ensureType(ds,o,now){
 function jacobDefault(ds,o,P){
   // Tramo inicial de la recta: desde el primer tiempo con u < ulim hasta el final (los datos pueden venir en cualquier orden)
   const r=num(o.r), Q=Qd(ds), on=P.filter(p=>p.on&&p.s>0).sort((a,b)=>a.t-b.t);
-  const tmin=Math.min(...P.map(p=>p.t)), tmax=Math.max(...P.map(p=>p.t));
+  const tmin=minOf(P.map(p=>p.t)), tmax=maxOf(P.map(p=>p.t));
   if(on.length<4||!(r>0&&Q>0)) return [tmin,tmax];
   const pts=logSub(on,NSUB).map(p=>({t:p.td,s:p.s})), g=initType('theis',pts,[]);
   if(!g) return [tmin,tmax];
@@ -536,7 +538,7 @@ function jacobFit(ds,o,m){
   if(P.length<2||P.every(p=>p.td===P[0].td)) return null; // con un solo tiempo no hay recta (el resto de coma flotante de la media daba una pendiente falsa, finita o infinita)
   const l=Core.linfit(P.map(p=>Math.log10(p.td)),P.map(p=>p.s)); if(!l||!(l.b>0&&l.b<Infinity)) return null;
   const Q=Qd(ds), r=num(o.r), T=LN10*Q/(4*PI*l.b), t0=10**(-l.a/l.b), S=2.25*T*t0/(r*r);
-  const umax=r*r*S/(4*T*Math.min(...P.map(p=>p.td)));
+  const umax=r*r*S/(4*T*minOf(P.map(p=>p.td)));
   return {a:l.a,b:l.b,r2:l.r2,T,t0,S,umax,n:P.length,rms:l.rms};
 }
 K.jacob={
@@ -550,7 +552,7 @@ K.jacob={
     const j=jacobFit(ds,o,m);
     let [x0,x1]=logR(P.map(p=>p.t));
     if(j){ const l0=Math.floor(Math.log10(j.t0*tf(ds))); if(l0<x0&&l0>=x0-2) x0=l0; }
-    const [y0,y1,ys]=linR(0,Math.max(...P.map(p=>p.s))*1.06,6);
+    const [y0,y1,ys]=linR(0,maxOf(P.map(p=>p.s))*1.06,6);
     const sc=M().corr&&num(ds.D)>0?'s′':'s', F=frame(W,H,{xlog:1,x:[x0,x1],y:[y0,y1],ys,inv:st.opt.inv,xl:tr('ax.t',tuL(ds)),yl:tr(sc==='s′'?'ax.sc':'ax.s')});
     let g=F.g+rangeShade(F,m.rg)+F.clip;
     if(j){
@@ -617,16 +619,16 @@ K.imgdist={
     const ds=DS(), o=obsOf(ds), r=num(o.r), Q=Qd(ds);
     if(!(Q>0)||!(r>0)) return empty(W,H,tr('msg.nodata'));
     const P=tpts(ds,o,false); if(P.length<3) return empty(W,H,tr('msg.need3'));
-    const m=mst(o,'imgdist'), ts=P.map(p=>p.t), tmin=Math.min(...ts), tmax=Math.max(...ts), lt=Math.log10(tmin), sp=Math.log10(tmax)-lt;
+    const m=mst(o,'imgdist'), ts=P.map(p=>p.t), tmin=minOf(ts), tmax=maxOf(ts), lt=Math.log10(tmin), sp=Math.log10(tmax)-lt;
     if(!m.rg) m.rg=[10**(lt+0.3*sp),10**(lt+0.55*sp)];
     // t* sin fijar o dentro del tramo (como en calc): la última lectura; se guarda, para que no reaparezca si luego se acorta el tramo
     if(!(m.ts>m.rg[1]*1.00001)) m.ts=tmax;
     // t* efectivo: no pasa de la última lectura incluida (como en calc)
-    const on=P.filter(p=>p.on), tOn=on.length?Math.max(...on.map(p=>p.t)):tmax, tsE=Math.min(m.ts,tOn);
+    const on=P.filter(p=>p.on), tOn=on.length?maxOf(on.map(p=>p.t)):tmax, tsE=Math.min(m.ts,tOn);
     const c=K.imgdist.calc(ds,o,m);
     const dv=st.opt.deriv?bourdet(P.filter(p=>p.on&&p.s>0)).filter(d=>d.d>0):[];
     let [x0,x1]=logR(ts);
-    const [y0,y1,ysp]=linR(0,Math.max(...P.map(p=>p.s))*1.06,6);
+    const [y0,y1,ysp]=linR(0,maxOf(P.map(p=>p.s))*1.06,6);
     const F=frame(W,H,{xlog:1,x:[x0,x1],y:[y0,y1],ys:ysp,inv:st.opt.inv,xl:tr('ax.t',tuL(ds)),yl:tr('ax.s')});
     let g=F.g+rangeShade(F,m.rg)+F.clip;
     if(c){
@@ -703,18 +705,18 @@ K.dist={
     let P=distPts(ds);
     if(!(Q>0)||P.length<2) return empty(W,H,tr('msg.nodata'));
     if(v==='dupuit'&&!(H0>0)) return empty(W,H,tr('k.needH0'));
-    if(v==='dupuit'){ const sm=Math.max(...P.map(p=>p.s)); P=P.filter(p=>p.s<H0); if(P.length<2) return empty(W,H,tr('k.sD',sig(sm,3),'H₀',sig(H0,3))); }
+    if(v==='dupuit'){ const sm=maxOf(P.map(p=>p.s)); P=P.filter(p=>p.s<H0); if(P.length<2) return empty(W,H,tr('k.sD',sig(sm,3),'H₀',sig(H0,3))); }
     const f=distFit(ds), yv=p=>v==='dupuit'?H0*H0-(H0-p.s)**2:p.s;
     let [x0,x1]=logR(P.map(p=>p.r),1.5,2);
     if(f&&f.r0>0){ const l=Math.ceil(Math.log10(f.r0*1.3)); if(l>x1&&l<=x1+2) x1=l; }
-    const [y0,y1,ys]=linR(0,Math.max(...P.map(yv))*1.08,6);
+    const [y0,y1,ys]=linR(0,maxOf(P.map(yv))*1.08,6);
     const F=frame(W,H,{xlog:1,x:[x0,x1],y:[y0,y1],ys,xl:tr('ax.r'),yl:v==='dupuit'?'H₀² − h² (m²)':tr('ax.s')});
     let g=F.g+F.clip;
     if(f){
       const yAt=r=>f.a+f.b*Math.log10(r), ra=10**x0, rb=Math.min(10**x1,f.r0);
       g+=`<line class="cv" x1="${F.X(ra)}" y1="${F.Y(yAt(ra))}" x2="${F.X(rb)}" y2="${F.Y(yAt(rb))}"/>`;
       if(F.X(f.r0)<=F.L+F.pw) g+=`<circle class="mp" cx="${F.X(f.r0)}" cy="${F.Y(0)}" r="6"/><text class="ovt ttl" x="${F.X(f.r0)-8}" y="${F.Y(0)-12}" text-anchor="end">${v==='thiem'||v==='dupuit'?'R':'r₀'} = ${sig(f.r0,3)} m</text>`;
-      let k=Math.floor(Math.log10(Math.min(...f.P.map(p=>p.r))))+1; if(10**(k+1)>rb) k=Math.max(x0,Math.floor(Math.log10(rb))-1);
+      let k=Math.floor(Math.log10(minOf(f.P.map(p=>p.r))))+1; if(10**(k+1)>rb) k=Math.max(x0,Math.floor(Math.log10(rb))-1);
       const a2=10**k, b2=10**(k+1), xa=F.X(a2);
       g+=`<line class="fl" x1="${xa}" y1="${F.Y(yAt(a2))}" x2="${F.X(b2)}" y2="${F.Y(yAt(a2))}"/><line class="fl" x1="${F.X(b2)}" y1="${F.Y(yAt(a2))}" x2="${F.X(b2)}" y2="${F.Y(yAt(b2))}"/>`;
       g+=`<text x="${F.X(b2)+6}" y="${(F.Y(yAt(a2))+F.Y(yAt(b2)))/2+4}" class="ttl">Δ = ${sig(-f.b,3)}${v==='dupuit'?' m²':' m'}</text>`;
@@ -745,7 +747,7 @@ K.dist={
       }
       if(v==='jdist'){
         const t=num(ds.t)/tf(ds);
-        if(t>0){ const S=2.25*T*t/(f.r0*f.r0), umax=Math.max(...f.P.map(p=>p.r))**2*S/(4*T*t), ok=umax<num(st.opt.ulim);
+        if(t>0){ const S=2.25*T*t/(f.r0*f.r0), umax=maxOf(f.P.map(p=>p.r))**2*S/(4*T*t), ok=umax<num(st.opt.ulim);
           cells.push([tr('r.S'),sci(S,3)]); lines.push([tr('r.S'),sci(S,3)]);
           h+=`<p class="eq">S = 2${dec}25·T·t / r₀² = 2${dec}25 · ${sig(T,3)} · ${sig(t,4)} d / (${sig(f.r0,4)} m)² = <b>${sci(S,3)}</b></p>`;
           h+=`<p class="${ok?'ok':'bad'}">u = r²S/(4Tt) ≤ ${sci(umax,2)} ${ok?'<':'≥'} ${fmt(num(st.opt.ulim),2)}</p>`;
@@ -756,7 +758,7 @@ K.dist={
       if(v==='hj'){
         // r/L ≤ 0,05 (Kruseman y de Ridder); hasta 0,16 el descenso tiene error de ~1 % o menos, pero L y c, de la recta prolongada hasta
         // s = 0, quedan sobrestimados. El nivel se decide con el r/L redondeado a 2 cifras que se muestra, para que valor y mensaje coincidan
-        const L=f.r0/1.123, c=L*L/T, mx=+(Math.max(...f.P.map(p=>p.r))/L).toPrecision(2), lv=mx<=0.05?0:mx<0.16?1:2;
+        const L=f.r0/1.123, c=L*L/T, mx=+(maxOf(f.P.map(p=>p.r))/L).toPrecision(2), lv=mx<=0.05?0:mx<0.16?1:2;
         cells.push([tr('r.L'),`${sig(L,3)} <small>m</small>`],[tr('r.c'),`${sig(c,3)} <small>d</small>`]); lines.push([tr('r.L'),sig(L,3)+' m'],[tr('r.c'),sig(c,3)+' d']);
         h=h.replace('</h2>','</h2>'+`<p>${esc(tr('k.hjfit',sig(ds_,4),sig(f.r0,3)))}</p>`);
         h+=`<p class="eq">L = r₀/1${dec}123 = <b>${sig(L,3)} m</b> · c = L²/T = <b>${sig(c,3)} d</b></p>`;
@@ -770,7 +772,7 @@ K.dist={
       cells.push([tr('r.K'),`${sig(Kc,3)} <small>m/d</small>`],[tr('r.T0'),`${sig(T0,3)} <small>m²/d</small>`],[tr('r.R'),`${sig(R,3)} <small>m</small>`]);
       lines.push([tr('r.K'),sig(Kc,3)+' m/d'],[tr('r.T0'),sig(T0,3)+' m²/d'],[tr('r.R'),sig(R,3)+' m']);
       h=`<h2>${esc(tr('k.t.dupuit'))} · ${esc(tr('reg.p'))}</h2><p>${esc(tr('k.dup',sig(bl,4),sig(R,3),sig(-f.b,4)))}</p>`;
-      const sm=Math.max(...distPts(ds).map(p=>p.s)), sD=sm>=D?tr('k.sD',sig(sm,3),'H₀',sig(D,3)):''; if(sD) h+=`<p class="bad">${esc(sD)}</p>`;
+      const sm=maxOf(distPts(ds).map(p=>p.s)), sD=sm>=D?tr('k.sD',sig(sm,3),'H₀',sig(D,3)):''; if(sD) h+=`<p class="bad">${esc(sD)}</p>`;
       h+=`<p class="eq">K = −Q / (π·pendiente) = ${fmt(Q,1)} m³/d / (π · ${sig(-bl,4)} m²) = <b>${sig(Kc,3)} m/d</b> · T₀ = K·H₀ = <b>${sig(T0,3)} m²/d</b></p>`.replace('pendiente',st.lang==='en'?'slope':st.lang==='pt'?'inclinação':'pendiente');
       calcT.push(`K = -Q/(pi·b) = ${sig(Kc,3)} m/d; T0 = K·H0 = ${sig(T0,3)} m²/d; R = ${sig(R,3)} m`); if(sD) calcT.push(sD);
       const lt=Core.linfit(f.P.map(p=>Math.log10(p.r)),f.P.map(p=>p.s));
@@ -817,7 +819,7 @@ K.deglee={
   // Valores que quedan determinados (res() y el rótulo del ábaco): el ajuste automático vigente (con los puntos y el criterio actuales)
   // con A o L en una cota no determina T, L ni c; con L en la superior (10⁶·r máx.) K₀ es casi constante y T = Q/(2πA) depende de la cota
   vals(ds,m){
-    const rx=Math.max(...distPts(ds).filter(p=>p.on&&p.s>0).map(p=>p.r)), au=m.auto&&m.key===K.deglee.key(ds), bd=au&&m.bnd||[], nd=!!(bd[0]||bd[1]);
+    const rx=maxOf(distPts(ds).filter(p=>p.on&&p.s>0).map(p=>p.r)), au=m.auto&&m.key===K.deglee.key(ds), bd=au&&m.bnd||[], nd=!!(bd[0]||bd[1]);
     const T=nd?NaN:Qd(ds)/(2*PI*m.A), L=nd?NaN:m.L; return {au,nd,hi:!!bd[1]&&m.L>rx,T,L,c:L*L/T};
   },
   ensure(ds){
@@ -827,7 +829,7 @@ K.deglee={
   doFit(silent){
     const ds=DS(), m=mst(ds,'deglee'), P=distPts(ds).filter(p=>p.on&&p.s>0);
     if(P.length<3){ if(!silent) say(tr('msg.need3')); return; }
-    let best=null; const r0=Math.log10(Math.min(...P.map(p=>p.r))), r1=Math.log10(Math.max(...P.map(p=>p.r)));
+    let best=null; const r0=Math.log10(minOf(P.map(p=>p.r))), r1=Math.log10(maxOf(P.map(p=>p.r)));
     for(let lL=r0-1;lL<=r1+3;lL+=0.05){ const L=10**lL, w=P.map(p=>Core.K0(p.r/L)); let sw=0,ww=0; P.forEach((p,i)=>{ sw+=p.s*w[i]; ww+=w[i]*w[i]; }); if(!(ww>0)) continue; const A=sw/ww; let e=0; P.forEach((p,i)=>{ e+=(p.s-A*w[i])**2; }); if(!best||e<best.e) best={A,L,e}; }
     if(!best) return;
     const f=Core.fitDeGlee(P,best.A,best.L,st.opt.res);
@@ -879,8 +881,8 @@ function recFit(ds,m,origin=st.opt.origin){
   return {a:l.a,b:l.b,n:P.length,rms:l.rms,r2:l.r2,r2c:P.every(p=>p.s===P[0].s)&&l.rms>0?NaN:l.r2c,T:LN10*Qd(ds)/(4*PI*l.b),SS:origin?1:10**(l.a/l.b)};
 }
 function recAxes(W,H,ds,P,extra){
-  const [x0,x1]=[0,Math.max(1,Math.ceil(Math.log10(Math.max(...P.map(p=>p.x))*1.2)))];
-  const [y0,y1,ys]=linR(0,Math.max(...P.map(p=>p.s),...(extra||[]))*1.08,6);
+  const [x0,x1]=[0,Math.max(1,Math.ceil(Math.log10(maxOf(P.map(p=>p.x))*1.2)))];
+  const [y0,y1,ys]=linR(0,maxOf(P.map(p=>p.s).concat(extra||[]))*1.08,6);
   const F=frame(W,H,{xlog:1,x:[x0,x1],y:[y0,y1],ys,top:1,xl:'t/t′  (t = tp + t′)',yl:tr('ax.sr')});
   let top='';
   // a lo sumo 711 marcas (e⁷¹⁰ ≈ 10³⁰⁸), y ninguna fuera del eje: con tp enorme y t′ diminuto el bucle colgaba la pestaña
@@ -894,7 +896,7 @@ K.recline={
   draw(W,H){
     const ds=DS(), Q=Qd(ds), P=recPts(ds);
     if(!(Q>0)||!(num(ds.tp)>0)||P.length<2) return empty(W,H,tr('msg.nodata'));
-    const m=mst(ds,'recline'); if(!m.rg) m.rg=[Math.min(...P.map(p=>p.x)),Math.max(...P.map(p=>p.x))];
+    const m=mst(ds,'recline'); if(!m.rg) m.rg=[minOf(P.map(p=>p.x)),maxOf(P.map(p=>p.x))];
     const f=recFit(ds,m), F=recAxes(W,H,ds,P);
     let g=F.g+rangeShade(F,m.rg)+F.clip;
     if(f){ const xa=1, xb=10**F.x1; g+=`<line class="cv" x1="${F.X(xa)}" y1="${F.Y(f.a)}" x2="${F.X(xb)}" y2="${F.Y(f.a+f.b*Math.log10(xb))}"/>`;
@@ -1008,7 +1010,7 @@ K.step={
   draw(W,H){
     const ds=DS(), c=stepCalc(ds);
     if(!c) return empty(W,H,tr('msg.nodata'));
-    const P=c.P, [fx0,fx1]=logR(P.map(p=>p.t),1.2,2), [fy0,fy1,fys]=linR(0,Math.max(...P.map(p=>p.s))*1.06,6);
+    const P=c.P, [fx0,fx1]=logR(P.map(p=>p.t),1.2,2), [fy0,fy1,fys]=linR(0,maxOf(P.map(p=>p.s))*1.06,6);
     // Rango completo o el rango ampliado por el usuario
     const full={x:[fx0,fx1],y:[fy0,fy1]}, z=ZM[st.method];
     const [x0,x1]=z?z.x:full.x, [y0,y1]=z?z.y:full.y, ys=z?nice((y1-y0)/6):fys;
@@ -1028,8 +1030,8 @@ K.step={
   draw2(W,H){
     const ds=DS(), c=stepCalc(ds); if(!c) return empty(W,H,'');
     if(!c.ok) return stepMsg(W,H,c.err);
-    const Qm=Math.max(...c.steps.map(o=>o.Q)), [x0,x1,xs]=linR(0,Qm*1.08,5);
-    const yv=c.steps.map(o=>o.swQ), [y0,y1,ys]=linR(Math.min(0,...yv)*1.0,Math.max(...yv)*1.12,5);
+    const Qm=maxOf(c.steps.map(o=>o.Q)), [x0,x1,xs]=linR(0,Qm*1.08,5);
+    const yv=c.steps.map(o=>o.swQ), [y0,y1,ys]=linR(Math.min(0,minOf(yv))*1.0,maxOf(yv)*1.12,5);
     const F=frame(W,H,{x:[x0,x1],xs,y:[y0,y1],ys,xl:tr('ax.Q'),yl:'sw/Q (d/m²)'});
     let g=F.g+F.clip;
     if(isFinite(c.B)) g+=`<line class="cv" x1="${F.X(0)}" y1="${F.Y(c.B)}" x2="${F.X(x1)}" y2="${F.Y(c.B+c.C*x1)}"/>`;
@@ -1102,7 +1104,7 @@ K.sim={
   draw(W,H){
     const ds=DS(), d=simData(ds); if(!d.ok) return empty(W,H,tr('msg.nodata'));
     const all=[...d.wells,...d.pts,...(d.bnd.type!=='none'?[...d.imgs,{x:d.bnd.x,y:d.wells[0].y}]:[])];
-    let xa=Math.min(...all.map(p=>p.x)), xb=Math.max(...all.map(p=>p.x)), ya=Math.min(...all.map(p=>p.y)), yb=Math.max(...all.map(p=>p.y));
+    let xa=minOf(all.map(p=>p.x)), xb=maxOf(all.map(p=>p.x)), ya=minOf(all.map(p=>p.y)), yb=maxOf(all.map(p=>p.y));
     const span=Math.max(xb-xa,yb-ya,10), pad=span*0.25; xa-=pad; xb+=pad; ya-=pad; yb+=pad;
     const sm=W<520, Lm=sm?46:60, pw=W-Lm-16, ph=H-14-42;
     const sc=Math.min(pw/(xb-xa),ph/(yb-ya)), cx=(xa+xb)/2, cy=(ya+yb)/2;
@@ -1143,7 +1145,7 @@ K.sim={
     if(d.bnd.type!=='none') h+=`<p>${esc(tr(d.bnd.type==='recarga'?'k.img.rech':'k.img.bar'))}</p>`;
     if(wo.length){ const ms=tr('k.sim5',wo.map(w=>sig(w.x,4)).join('; ')); h+=`<p class="bad">${esc(ms)}</p>`; calcT.push(ms); }
     if(rows.length){
-      const smin=Math.min(...rows.filter(r=>!r.out).map(r=>r.s));
+      const smin=minOf(rows.filter(r=>!r.out).map(r=>r.s));
       if(isFinite(smin)){ cells.push([tr('r.smin'),`${fmt(smin,2)} <small>m</small>`]); lines.push([tr('r.smin'),fmt(smin,2)+' m']); }
       h+=`<div class="scroll"><table><thead><tr><th>${esc(tr('tab.point'))}</th><th>x (m)</th><th>y (m)</th><th>s (m)</th><th>Q/s (m³/d/m)</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r.name)}</td><td>${sig(r.x,4)}</td><td>${sig(r.y,4)}</td><td>${r.out?'—':fmt(r.s,3)}</td><td>${r.s>0?sig(Qt/r.s,4):'—'}</td></tr>`).join('')}</tbody></table></div>`;
       if(ro.length){ const ms=tr('k.sim4',ro.map(r=>r.name).join(', ')); h+=`<p class="bad">${esc(ms)}</p>`; calcT.push(ms); }
@@ -1540,7 +1542,7 @@ side.addEventListener('click',e=>{
   if(a==='ex'){ const id=$('d_ex').value, ex=(EXAMPLES[M().ds]||[]).find(e=>e.id===id); if(ex){ st.ds[M().ds]=fromExample(M().ds,ex); delete ZM[st.method]; renderPanels(); draw(); save(); say(tr('msg.exloaded'),true); } }
   if(a==='save') give(((st.info.proj||tr('app.title')).replace(/[^\w\-]+/g,'_'))+'.json',JSON.stringify(st,null,1));
   if(a==='load') $('iFile').click();
-  if(a==='scale'){ const d=simData(ds), target=num(ds.target); const sm=Math.min(...d.pts.filter(p=>!d.out(p)).map(p=>d.sAt(p.x,p.y))); if(target>0&&isFinite(sm)&&sm>0){ const k=target/sm; ds.wells=d.wells.map(w=>[w.x,w.y,+(w.Q*k).toPrecision(5)].map(nfmt).join('\t')).join('\n'); renderPanels(); draw(); save(); } else say(tr('k.sim3')); }
+  if(a==='scale'){ const d=simData(ds), target=num(ds.target); const sm=minOf(d.pts.filter(p=>!d.out(p)).map(p=>d.sAt(p.x,p.y))); if(target>0&&isFinite(sm)&&sm>0){ const k=target/sm; ds.wells=d.wells.map(w=>[w.x,w.y,+(w.Q*k).toPrecision(5)].map(nfmt).join('\t')).join('\n'); renderPanels(); draw(); save(); } else say(tr('k.sim3')); }
   if(a==='xlsx'||a==='fpdf') fieldSheet(a);
 });
 $('iFile').addEventListener('change',async()=>{
