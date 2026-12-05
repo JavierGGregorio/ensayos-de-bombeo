@@ -21,7 +21,9 @@ const num=v=>{ if(typeof v==='number') return v; if(v===null||v===undefined) ret
   else s=s.replace(',','.');
   const x=Number(s); return s&&isFinite(x)?x:NaN; };
 const fmt=(x,d=0)=>isFinite(x)?x.toLocaleString(LOC[st.lang],{minimumFractionDigits:d,maximumFractionDigits:d,useGrouping:false}):'—';
-const sig=(x,n=3)=>{ if(!isFinite(x)) return '—'; if(x===0) return fmt(0,0); const d=Math.max(0,n-1-Math.floor(Math.log10(Math.abs(x)))); return fmt(x,Math.min(d,9)); };
+// n cifras significativas; como en sci, el exponente sube si el redondeo que se muestra llega a 10^(e+1): sig(9,9999; 3) → 10,0 (no 10,00)
+const sig=(x,n=3)=>{ if(!isFinite(x)) return '—'; if(x===0) return fmt(0,0); const f=e=>fmt(x,Math.min(Math.max(0,n-1-e),9));
+  let e=Math.floor(Math.log10(Math.abs(x))); if(Math.abs(parseFloat(f(e).replace(',','.')))>=10**(e+1)) e++; return f(e); };
 const SUP={'-':'⁻','0':'⁰','1':'¹','2':'²','3':'³','4':'⁴','5':'⁵','6':'⁶','7':'⁷','8':'⁸','9':'⁹'};
 const sup=k=>String(k).split('').map(c=>SUP[c]).join('');
 // el exponente sube si la mantisa redondeada llega a 10 (o el decimal a 10^(e+1)): 9,9999·10⁻⁵ → 1,00·10⁻⁴ (no 10,00·10⁻⁵) y 0,0099999 → 0,0100
@@ -267,7 +269,8 @@ const empty=(W,H,msg)=>({svg:`<text x="${W/2}" y="${H/2}" text-anchor="middle">$
 const pathOf=pts=>pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+' '+Math.max(-1e4,Math.min(1e4,p[1])).toFixed(1)).join('');
 function handles(F,rg,cls){ let g=''; for(const t of rg){ const x=F.X(t); if(x<F.L-1||x>F.L+F.pw+1) continue; g+=`<line class="${cls||'hd'}" x1="${x}" x2="${x}" y1="${F.T}" y2="${F.T+F.ph}"/><rect class="${cls?'hg2':'hg'}" x="${x-5}" y="${F.T+F.ph-30}" width="10" height="26" rx="3"/>`; } return g; }
 function rangeShade(F,rg){ const a=Math.max(F.L,F.X(rg[0])), b=Math.min(F.L+F.pw,F.X(rg[1])); return `<rect class="rng" x="${a}" y="${F.T}" width="${Math.max(0,b-a)}" height="${F.ph}"/>`; }
-function legend(x,y,deriv){ if(!deriv) return ''; return `<circle class="pt" cx="${x+4}" cy="${y-4}" r="3.6"/><text x="${x+12}" y="${y}">${esc(tr('lg.s'))}</text><circle class="dv" cx="${x+4}" cy="${y+14}" r="3.4"/><text x="${x+12}" y="${y+18}">${esc(tr('lg.d'))}</text>`; }
+// en los métodos corregidos (D > 0) los puntos y la derivada son del descenso corregido s′
+function legend(x,y,deriv){ if(!deriv) return ''; const c=M().corr&&num(DS().D)>0?'c':''; return `<circle class="pt" cx="${x+4}" cy="${y-4}" r="3.6"/><text x="${x+12}" y="${y}">${esc(tr('lg.s'+c))}</text><circle class="dv" cx="${x+4}" cy="${y+14}" r="3.4"/><text x="${x+12}" y="${y+18}">${esc(tr('lg.d'+c))}</text>`; }
 
 /* ---------- Ajustes auxiliares ---------- */
 // Submuestra de una serie larga (registradores): a lo sumo n puntos repartidos en log t, ordenados por t (el primero de cada
@@ -1687,7 +1690,8 @@ $('bPdf').addEventListener('click',async()=>{
 function dataRows(){
   const ds=DS(), t=DSTYPE[M().ds];
   if(t==='time'){ const o=obsOf(ds), m=o.m[st.method]||{}; return {h:[`t (${tuL(ds)})`,'s (m)'],r:tpts(ds,o,false).map(p=>[sig(p.t,4),fmt(p.s,3),p.on&&inR(p.t,m.rg)])}; }
-  if(t==='dist') return {h:['r (m)','s (m)'],r:distPts(ds).map(p=>[sig(p.r,4),fmt(p.s,3),p.on])};
+  // Thiem-Dupuit no usa los descensos s ≥ H₀ (distFit los deja fuera y el gráfico tampoco los dibuja)
+  if(t==='dist'){ const H0=M().v==='dupuit'?num(ds.D):Infinity; return {h:['r (m)','s (m)'],r:distPts(ds).map(p=>[sig(p.r,4),fmt(p.s,3),p.on&&!(p.s>=H0)])}; }
   if(t==='rec'){ const m=ds.m.recline||{}; return {h:[`t′ (${tuL(ds)})`,'s′ (m)'],r:recPts(ds).map(p=>[sig(p.tp,4),fmt(p.s,3),p.on&&(M().kind!=='recline'||inR(p.x,m.rg))])}; }
   if(t==='step') return {h:[`t (${tuL(ds)})`,'s (m)'],r:parse(ds.txt).map(p=>[sig(p.a,4),fmt(p.b,3),!(ds.off||[]).includes(p.i)])};
   return null;

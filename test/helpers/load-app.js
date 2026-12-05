@@ -27,7 +27,7 @@ function loadApp(){
   src=src.slice(0,cut)+`load();
 return {K,METHODS,DSTYPE,GROUPS,fromExample,fresh,parse,tpts,bourdet,fcurve,curve,jacobFit,jacobDefault,fitTypeNow,ensureType,initType,
   distPts,distFit,recPts,recFit,stepCalc,simData,contours,eqRows,eqH,methodHTML,obsOf,DS,M,Qd,tf,num,fmt,sig,sci,nice,linR,logR,frame,
-  st:()=>st,setSt:s=>{ st=s; },draw,info,onField};
+  dataRows,legend,st:()=>st,setSt:s=>{ st=s; },draw,info,onField};
 }`;
   const f=new Function('document','localStorage','window','navigator','ResizeObserver','Core','I18N','EXAMPLES','setTimeout','clearTimeout',src);
   const A=f(document,localStorage,{addEventListener(){}},{language:'es'},ResizeObserver,Core,I18N,EXAMPLES,()=>0,()=>{});

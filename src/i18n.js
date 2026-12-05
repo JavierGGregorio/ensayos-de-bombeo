@@ -290,6 +290,8 @@ const I18N={
 'ax.Q':['Caudal Q (m³/d)','Rate Q (m³/d)','Vazão Q (m³/d)'],
 'lg.s':['descenso','drawdown','rebaixamento'],
 'lg.d':['derivada ds/d ln t','derivative ds/d ln t','derivada ds/d ln t'],
+'lg.sc':['descenso corregido s′','corrected drawdown s′','rebaixamento corrigido s′'],
+'lg.dc':['derivada ds′/d ln t','derivative ds′/d ln t','derivada ds′/d ln t'],
 
 'fs.type':['Tipo de ensayo','Test type','Tipo de ensaio'],
 'fs.t.const':['Bombeo a caudal constante','Constant-rate pumping test','Bombeamento a vazão constante'],

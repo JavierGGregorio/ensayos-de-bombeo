@@ -281,7 +281,7 @@ function linfit(xs,ys,origin){
     let sxy=0,sxx=0; for(let i=0;i<n;i++){ sxy+=xs[i]*ys[i]; sxx+=xs[i]*xs[i]; }
     const b=sxy/sxx; const rss=xs.reduce((a,x,i)=>a+(ys[i]-b*x)**2,0);
     const syy=ys.reduce((a,y)=>a+y*y,0); // r2: R² sin centrar, como en Excel con intersección = 0; r2c: R² centrado (1 − RSS/TSS)
-    return {a:0,b,r2:syy>0?1-rss/syy:1,r2c:tss>0?1-rss/tss:1,rms:Math.sqrt(rss/n),n};
+    return {a:0,b,r2:syy>0?1-rss/syy:1,r2c:tss>0?1-rss/tss:(rss>0?NaN:1),rms:Math.sqrt(rss/n),n}; // con todos los y iguales y error, el R² centrado no está definido
   }
   let sxx=0,sxy=0;
   for(let i=0;i<n;i++){ sxx+=(xs[i]-mx)**2; sxy+=(xs[i]-mx)*(ys[i]-my); }
