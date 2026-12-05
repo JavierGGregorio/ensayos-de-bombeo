@@ -260,8 +260,18 @@ function rangeShade(F,rg){ const a=Math.max(F.L,F.X(rg[0])), b=Math.min(F.L+F.pw
 function legend(x,y,deriv){ if(!deriv) return ''; return `<circle class="pt" cx="${x+4}" cy="${y-4}" r="3.6"/><text x="${x+12}" y="${y}">${esc(tr('lg.s'))}</text><circle class="dv" cx="${x+4}" cy="${y+14}" r="3.4"/><text x="${x+12}" y="${y+18}">${esc(tr('lg.d'))}</text>`; }
 
 /* ---------- Ajustes auxiliares ---------- */
+// Submuestra de una serie larga (registradores): a lo sumo n puntos repartidos en log t, ordenados por t (el primero de cada
+// intervalo de ancho rango/(n − 1) en ln t). Las series de n puntos o menos vuelven sin cambios.
+function logSub(P,n){
+  if(P.length<=n) return P;
+  const Q=P.slice().sort((a,b)=>a.t-b.t), l0=Math.log(Q[0].t), d=(Math.log(Q[Q.length-1].t)-l0)/(n-1), out=[];
+  if(!(d>0)) return Q.slice(0,n);
+  let k=-1; for(const p of Q){ const j=Math.round((Math.log(p.t)-l0)/d); if(j>k){ out.push(p); k=j; } }
+  return out;
+}
 function initType(type,P,sh){
-  // búsqueda en grilla de B con A óptimo en forma cerrada
+  // búsqueda en grilla de B con A óptimo en forma cerrada; es solo el punto de partida, así que bastan 40 puntos repartidos en log t
+  P=logSub(P,40);
   const f=Core.TYPE[type].f; let best=null;
   const t0=Math.log10(Math.min(...P.map(p=>p.t))), t1=Math.log10(Math.max(...P.map(p=>p.t)));
   for(let lb=t0-4;lb<=t1+1;lb+=0.1){
@@ -273,25 +283,59 @@ function initType(type,P,sh){
   }
   return best;
 }
+// Ajuste automático. Arranques: el punto actual, si lo hay (el ajuste anterior al rehacerlo, o el arrastrado al pulsar Ajustar), y la
+// grilla de initType con la forma actual; en Boulton, cuyo objetivo tiene mínimos locales en el interior y junto a las cotas, también
+// con cada forma de BGRID (r/B = 0,01 lleva a datos sin drenaje diferido, con r/B y Sy/S en sus cotas mínimas); en Walton, si se llega
+// al tope o r/L queda en (o junto a) 3, con r/L ∈ {0,01; 0,3; 1; 2; 3}. Al rehacer en silencio un ajuste automático de forma libre
+// (cambiaron los puntos, el tramo o D), la grilla de Boulton se omite si el ajuste desde el anterior queda en su mismo estado (interior
+// o en las mismas cotas, sin tope): sigue ese mínimo, y un toque o una barra no recorre las doce formas. Gana el menor objetivo del
+// modo de residuos activo (s o log s); ante un empate queda el primero (así, rehacer un ajuste que ya corresponde a la selección lo
+// deja prácticamente igual). Series largas (registradores): se ajusta una submuestra de a lo sumo NSUB puntos repartidos en log t,
+// los arranques se exploran con NEXP de ellos y el mejor se refina con los NSUB; el RMS y los puntos usados se informan con toda la
+// selección (en res). silent: sin mensajes.
+// Guarda en m: A, B, sh, se (de ln A, ln B y ln forma), seS (de ln S), cov, bnd (parámetros en una cota), capped, nfit (puntos ajustados),
+// nsel (seleccionados) y key (la selección ajustada, typeKey).
+const NSUB=300, NEXP=40, BGRID=[0.01,0.1,0.3,1].flatMap(a=>[10,100,1000].map(b=>[a,b]));
+// Selección con que se hace un ajuste automático: puntos excluidos, tramo, D de la corrección (métodos corregidos), modo de residuos y
+// forma fija. Si cambia (barras, puntos, 'Incluir todos', D, opciones o puntos excluidos en otro método del mismo pozo), ensureType
+// rehace el ajuste automático; res() da la nota de ajuste automático y los ± solo si coincide. El tramo está en los números del usuario
+// y B en días: al cambiar la unidad de tiempo se reescala B (onField) y no hace falta rehacerlo. Q y r no entran: T y S se calculan al
+// mostrarlos con los valores actuales.
+const typeKey=(ds,o,m)=>{ const D=num(ds.D); return [(o.off||[]).slice().sort((a,b)=>a-b),m.rg,M().corr&&D>0?D:0,st.opt.res,Core.TYPE[M().type].shape.length&&st.opt.fix?1:0].join('|'); };
+// Parámetro i de la forma en una cota del ábaco o a menos de tol de ella en ln (lm marca solo la cota exacta y a veces para un poco
+// antes, p. ej. r/B = 2,9973): −1 en la mínima, 1 en la máxima, 0 en el interior
+const atB=(type,sh,i,tol)=>{ const s=Core.TYPE[type].shape[i], l=Math.log(sh[i]); return l-Math.log(s.min)<=tol?-1:Math.log(s.max)-l<=tol?1:0; };
 function fitTypeNow(ds,o,m,silent){
-  const type=M().type, nsh=Core.TYPE[type].shape.length, fix=st.opt.fix;
+  const type=M().type, nsh=Core.TYPE[type].shape.length, fix=st.opt.fix, mode=st.opt.res, f=Core.TYPE[type].f;
   const P=tpts(ds,o,M().corr).filter(p=>p.on&&p.s>0&&inR(p.t,m.rg));
   if(P.length<3+(fix?0:nsh)){ if(!silent) say(tr('msg.need3')); return false; }
-  const pts=P.map(p=>({t:p.td,s:p.s})), starts=[];
-  if(m.A>0&&m.B>0&&!silent) starts.push([m.A,m.B]);
-  const g=initType(type,pts,m.sh); if(g) starts.push([g.A,g.B]);
-  let f=null;
-  for(const [A0,B0] of starts){ const c=Core.fitType(type,pts,A0,B0,m.sh,st.opt.res,fix); if(c.A>0&&c.B>0&&isFinite(c.rms)&&(!f||c.rms<f.rms)) f=c; }
-  if(!f) return false;
-  m.A=f.A; m.B=f.B; m.sh=f.sh; m.auto=true; m.se=f.se; return true;
+  const pts=logSub(P,NSUB).map(p=>({t:p.td,s:p.s})), ex=logSub(pts,NEXP);
+  const ob=(c,Q)=>Q.reduce((a,p)=>{ const v=c.A*f(c.B/p.t,c.sh); return a+(mode==='log'?(Math.log(p.s)-Math.log(Math.max(v,1e-300)))**2:(p.s-v)**2); },0);
+  const fit=(Q,A0,B0,sh,b)=>{ const c=Core.fitType(type,Q,A0,B0,sh,mode,fix); return c.A>0&&c.B>0&&isFinite(c.rms)&&isFinite(c.ob=ob(c,Q))&&(!b||c.ob<b.ob*(1-1e-9))?c:b; };
+  // estado de la forma de un ajuste: en qué cota queda (o a menos de 1 % en ln de ella) cada parámetro. pv: el del ajuste automático
+  // que se rehace, si convergió con la forma libre y el mismo modo de residuos (el penúltimo campo de su clave; otro modo es otro objetivo)
+  const sb=c=>c.sh.map((_,i)=>atB(type,c.sh,i,0.01)).join(), pv=silent&&m.auto&&!m.capped&&m.bnd&&m.bnd.length===2+nsh&&String(m.key).endsWith(`|${mode}|0`)?sb(m):null;
+  let best=m.A>0&&m.B>0&&isFinite(m.A*m.B)?fit(pts,m.A,m.B,m.sh,null):null, e=ex===pts?best:null;
+  const from=sh=>{ const g=initType(type,ex,sh); if(g) e=fit(ex,g.A,g.B,sh,e); };
+  from(m.sh);
+  if(!fix&&type==='boulton'&&!(pv!==null&&best&&!best.capped&&sb(best)===pv)) BGRID.forEach(sh=>from(sh));
+  if(!fix&&type==='walton'&&e&&(e.capped||atB(type,e.sh,0,0.01)>0)) for(const a of [0.01,0.3,1,2,3]) from([a]);
+  best=ex===pts?e:e?fit(pts,e.A,e.B,e.sh,best):best;
+  if(!best) return false;
+  Object.assign(m,{A:best.A,B:best.B,sh:best.sh,auto:true,se:best.se,seS:best.seS,cov:best.cov,bnd:best.bnd,capped:best.capped,nfit:pts.length,nsel:P.length,key:typeKey(ds,o,m)});
+  return true;
 }
-function ensureType(ds,o){
+// Prepara el ajuste del método activo. Un ajuste automático cuya selección cambió se rehace aquí, con cada dibujo, salvo mientras se
+// arrastra una barra del tramo (se rehace al soltarla: up() dibuja ya sin arrastre) o si el botón Ajustar lo va a hacer enseguida
+// (now); si ya no se puede ajustar (pocos puntos) queda como manual. Los ajustes manuales (arrastrados o con la forma elegida) no se tocan.
+function ensureType(ds,o,now){
   const m=mst(o,st.method), ty=Core.TYPE[M().type];
   const P=tpts(ds,o,M().corr).filter(p=>p.s>0);
   if(!P.length) return null;
   if(!m.rg) m.rg=[Math.min(...P.map(p=>p.t)),Math.max(...P.map(p=>p.t))];
   if(!m.sh||m.sh.length!==ty.shape.length) m.sh=ty.shape.map(s=>s.def);
   if(!(m.A>0&&m.B>0)) fitTypeNow(ds,o,m,true);
+  else if(m.auto&&!now&&!(drag&&drag.h&&drag.moved)&&m.key!==typeKey(ds,o,m)&&!fitTypeNow(ds,o,m,true)) m.auto=false;
   if(!(m.A>0&&m.B>0)){ const ss=P.map(p=>p.s).sort((a,b)=>a-b), tt=P.map(p=>p.td).sort((a,b)=>a-b); m.A=ss[ss.length>>1]; m.B=tt[tt.length>>1]; }
   return m;
 }
@@ -300,7 +344,7 @@ function jacobDefault(ds,o,P){
   const r=num(o.r), Q=Qd(ds), on=P.filter(p=>p.on&&p.s>0).sort((a,b)=>a.t-b.t);
   const tmin=Math.min(...P.map(p=>p.t)), tmax=Math.max(...P.map(p=>p.t));
   if(on.length<4||!(r>0&&Q>0)) return [tmin,tmax];
-  const pts=on.map(p=>({t:p.td,s:p.s})), g=initType('theis',pts,[]);
+  const pts=logSub(on,NSUB).map(p=>({t:p.td,s:p.s})), g=initType('theis',pts,[]);
   if(!g) return [tmin,tmax];
   const f=Core.fitType('theis',pts,g.A,g.B,[],'s',true), T=Q/(4*PI*f.A), S=4*T*f.B/(r*r);
   const ok=on.filter(p=>r*r*S/(4*T*p.td)<num(st.opt.ulim));
@@ -328,7 +372,7 @@ K.type={
     let R=freezeR;
     if(!R){ const [a,b]=logR(P.map(p=>p.td/B),1.3,1), [c,d]=logR(P.map(p=>p.s/A),1.3,1); R={x:[Math.min(-1,a),Math.max(type==='walton'?5:4,b)],y:[Math.min(-2,c),Math.max(type==='walton'?2:1,d)]}; }
     const F=frame(W,H,{xlog:1,ylog:1,x:R.x,y:R.y,top:1,right:1,xl:'1/u',yl:type==='walton'?'W(u, r/L)':'W(u)'});
-    const ax=dataAxes(F,sx,A,`t (${tuL(ds)})`,'s (m)');
+    const ax=dataAxes(F,sx,A,`t (${tuL(ds)})`,M().corr&&num(ds.D)>0?'s′ (m)':'s (m)');
     const rgx=m.rg.map(t=>t/sx);
     let g=F.g+rangeShade(F,rgx)+F.clip+ax.g, labs=[];
     const path=c=>pathOf(c.filter(q=>q.w>10**(R.y[0]-0.5)&&q.lx>=R.x[0]-0.1&&q.lx<=R.x[1]+0.1).map(q=>[F.X(10**q.lx),F.Y(q.w)]));
@@ -388,7 +432,7 @@ K.type={
     const T=Q/(4*PI*A), S=4*T*BA/(r*r);
     g+=`<text x="${F.L+10}" y="${F.T+20}" class="ttl">${esc(F.sm?tr('ab.boulton').split(' · ')[0]:tr('ab.boulton'))}</text><text x="${F.L+10}" y="${F.T+38}">${esc(o.name)} · r = ${cl(r)} m · T = ${sig(T,3)} m²/d · S = ${sci(S,3)} · Sy = ${sig(S*m.sh[1],3)}</text>`;
     g+=`<circle class="pt" cx="${F.L+14}" cy="${F.T+52}" r="3.6"/><text x="${F.L+22}" y="${F.T+56}">uA = r²S/(4Tt)</text><circle class="pB" cx="${F.L+14}" cy="${F.T+70}" r="3.4"/><text x="${F.L+22}" y="${F.T+74}">uB = r²Sy/(4Tt)</text>`;
-    g+=`<line class="cv" x1="${F.L+8}" y1="${F.T+88}" x2="${F.L+21}" y2="${F.T+88}"/><text x="${F.L+27}" y="${F.T+92}">r/B = ${sig(m.sh[0],2)} · Sy/S = ${sig(m.sh[1],2)}</text>`;
+    if(!F.sm) g+=`<line class="cv" x1="${F.L+8}" y1="${F.T+88}" x2="${F.L+21}" y2="${F.T+88}"/><text x="${F.L+27}" y="${F.T+92}">r/B = ${sig(m.sh[0],2)} · Sy/S = ${sig(m.sh[1],2)}</text>`; // en pantallas angostas tapaba las curvas
     return {svg:g,geo:{F,handles:[],drag:null,picks}};
   },
   drawData(W,H){
@@ -397,11 +441,11 @@ K.type={
     const m=ensureType(ds,o); if(!m) return empty(W,H,tr('msg.nodata'));
     const type=M().type, P=tpts(ds,o,M().corr).filter(p=>p.s>0), dv=st.opt.deriv?bourdet(P.filter(p=>p.on)).filter(d=>d.d>0):[];
     const [x0,x1]=logR(P.map(p=>p.t)), [y0,y1]=logR([...P.map(p=>p.s),...dv.map(d=>d.d)]);
-    const F=frame(W,H,{xlog:1,ylog:1,x:[x0,x1],y:[y0,y1],top:1,right:1,xl:tr('ax.t',tuL(ds)),yl:tr('ax.s')});
+    const F=frame(W,H,{xlog:1,ylog:1,x:[x0,x1],y:[y0,y1],top:1,right:1,xl:tr('ax.t',tuL(ds)),yl:tr(M().corr&&num(ds.D)>0?'ax.sc':'ax.s')});
     const Bt=m.B*tf(ds), A=m.A;
     let g=F.g+rangeShade(F,m.rg)+F.clip, ex='';
-    for(let k=Math.floor(x0-Math.log10(Bt))-1;k<=Math.ceil(x1-Math.log10(Bt))+1;k++){ const x=F.X(10**k*Bt); if(x<F.L-1||x>F.L+F.pw+1) continue; g+=`<line class="ov" x1="${x}" x2="${x}" y1="${F.T}" y2="${F.T+F.ph}"/>`; ex+=`<text class="ovt" x="${x}" y="${F.T-9}" text-anchor="middle">${tickLog(k)}</text>`; }
-    for(let k=Math.floor(y0-Math.log10(A))-1;k<=Math.ceil(y1-Math.log10(A))+1;k++){ const y=F.Y(10**k*A); if(y<F.T-1||y>F.T+F.ph+1) continue; g+=`<line class="ov" y1="${y}" y2="${y}" x1="${F.L}" x2="${F.L+F.pw}"/>`; ex+=`<text class="ovt" x="${F.L+F.pw+6}" y="${y+4}">${tickLog(k)}</text>`; }
+    for(let k=Math.floor(x0-Math.log10(Bt))-1;k<=Math.ceil(x1-Math.log10(Bt))+1&&isFinite(k);k++){ const x=F.X(10**k*Bt); if(!(x>=F.L-1&&x<=F.L+F.pw+1)) continue; g+=`<line class="ov" x1="${x}" x2="${x}" y1="${F.T}" y2="${F.T+F.ph}"/>`; ex+=`<text class="ovt" x="${x}" y="${F.T-9}" text-anchor="middle">${tickLog(k)}</text>`; }
+    for(let k=Math.floor(y0-Math.log10(A))-1;k<=Math.ceil(y1-Math.log10(A))+1&&isFinite(k);k++){ const y=F.Y(10**k*A); if(!(y>=F.T-1&&y<=F.T+F.ph+1)) continue; g+=`<line class="ov" y1="${y}" y2="${y}" x1="${F.L}" x2="${F.L+F.pw}"/>`; ex+=`<text class="ovt" x="${F.L+F.pw+6}" y="${y+4}">${tickLog(k)}</text>`; }
     const pts=c=>c.filter(q=>q.w>1e-9).map(q=>[F.X(10**q.lx*Bt),F.Y(A*q.w)]);
     if(FAM[type]){ for(const v of FAM[type]){ const sh=type==='walton'?[v]:[v,m.sh[1]]; g+=`<path class="cf" d="${pathOf(pts(curve(type,sh)))}"/>`; } }
     const c=curve(type,m.sh);
@@ -425,26 +469,43 @@ K.type={
   res(){
     const ds=DS(), o=obsOf(ds), m=o.m&&o.m[st.method], r=num(o.r), Q=Qd(ds);
     if(!m||!(m.A>0)||!(Q>0)||!(r>0)) return null;
-    const type=M().type, T=Q/(4*PI*m.A), S=4*T*m.B/(r*r), D=num(ds.D), Dp=num(ds.Dp);
+    const type=M().type, T=Q/(4*PI*m.A), S=4*T*m.B/(r*r), D=num(ds.D), Dp=num(ds.Dp), sc=M().corr&&D>0?'s′':'s';
     const P=tpts(ds,o,M().corr).filter(p=>p.on&&p.s>0&&inR(p.t,m.rg)), f=Core.TYPE[type].f;
     const rms=P.length?Math.sqrt(P.reduce((a,p)=>a+(p.s-m.A*f(m.B/p.td,m.sh))**2,0)/P.length):NaN;
+    // Ajuste automático: errores estándar linealizados de T (ln A) y de S (ln S = ln B − ln A + cte., con la covarianza; seS de fitType),
+    // y forma ajustada en una cota del ábaco o a menos de 0,1 % de ella (bd: −1 en la mínima, 1 en la máxima), con la que L y c (o Sy y
+    // B) solo quedan acotados (≥ o ≤). Con la forma libre y en el interior, intervalo aproximado de ±1 error estándar de ln L, ln c, ln Sy
+    // y ln B con la covarianza (gradientes respecto de ln A, ln B y ln forma); el linealizado describe bien el centro, pero las colas de
+    // r/L son más largas, y con errores de más de 1 (un factor e) no vale: entonces se avisa que los datos definen mal la forma.
+    // Solo para un ajuste automático de la selección actual (typeKey); mientras se arrastra una barra queda pendiente y no lleva nota.
+    const cur=m.key===typeKey(ds,o,m), au=!!(m.auto&&m.se&&cur), eT=au?T*m.se[0]:NaN, eS=au?S*(m.seS??Math.hypot(m.se[0],m.se[1])):NaN, pm=(e,v)=>au&&isFinite(e)?` ± ${v}`:'';
+    const fS=e=>sci(S,3).includes('·10')?sci(e,2):sig(e,2); // el error de S con el formato de S (0,118 ± 0,0042; 1,13·10⁻⁴ ± 1,1·10⁻⁵)
+    const shp=Core.TYPE[type].shape, bd=shp.map((s,i)=>au&&m.bnd&&m.bnd.length>2+i?atB(type,m.sh,i,1e-3):0), cmp=k=>k>0?'≤ ':k<0?'≥ ':'';
+    const V=au&&!bd.some(Boolean)&&m.cov&&m.cov.length===2+shp.length?m.cov:null, sq=g=>Math.sqrt(Math.max(0,g.reduce((a,x,i)=>a+x*g.reduce((b,y,j)=>b+y*V[i][j],0),0)));
+    const span=(v,e)=>{ const n=Math.max(2,Math.min(4,2-Math.floor(Math.log10(e)))); return [sci(v*Math.exp(-e),n),sci(v*Math.exp(e),n)]; }, warn=[], notes=[];
     const cells=[[tr('r.T'),`${sig(T,3)} <small>m²/d</small>`],[tr('r.S'),sci(S,3)]];
-    const lines=[[tr('r.T'),sig(T,3)+' m²/d'],[tr('r.S'),sci(S,3)]];
+    const lines=[[tr('r.T'),sig(T,3)+pm(eT,sig(eT,2))+' m²/d'],[tr('r.S'),sci(S,3)+pm(eS,fS(eS))]];
     let extra='';
-    if(type==='walton'){ const L=r/m.sh[0], c=L*L/T; cells.push([tr('r.L'),`${sig(L,3)} <small>m</small>`],[tr('r.c'),`${sig(c,3)} <small>d</small>`]); lines.push(['r/L',sig(m.sh[0],3)],[tr('r.L'),sig(L,3)+' m'],[tr('r.c'),sig(c,3)+' d']); extra+=`<p>${esc(tr('k.walton',sig(m.sh[0],3),sig(L,3),sig(c,3)))}</p>`; if(Dp>0){ cells.push([tr('r.Kp'),`${sci(Dp/c,3)} <small>m/d</small>`]); lines.push([tr('r.Kp'),sci(Dp/c,3)+' m/d']); extra+=`<p>${esc(tr('k.kp',sig(Dp,3),sci(Dp/c,3)))}</p>`; } }
+    if(type==='walton'){ const L=r/m.sh[0], c=L*L/T, b=bd[0]; cells.push([tr('r.L'),`${cmp(b)}${sig(L,3)} <small>m</small>`],[tr('r.c'),`${cmp(b)}${sig(c,3)} <small>d</small>`]); lines.push(['r/L',sig(m.sh[0],3)],[tr('r.L'),cmp(b)+sig(L,3)+' m'],[tr('r.c'),cmp(b)+sig(c,3)+' d']); extra+=`<p>${esc(tr('k.walton',sig(m.sh[0],3),sig(L,3),sig(c,3)))}</p>`; if(Dp>0){ cells.push([tr('r.Kp'),`${cmp(-b)}${sci(Dp/c,3)} <small>m/d</small>`]); lines.push([tr('r.Kp'),cmp(-b)+sci(Dp/c,3)+' m/d']); extra+=`<p>${esc(tr('k.kp',sig(Dp,3),sci(Dp/c,3)))}</p>`; }
+      if(b) warn.push(b<0?tr('k.wL0',cl(shp[0].min),sig(L,3),sci(c,3)):tr('k.wL1',cl(shp[0].max))); else if(V){ const eL=sq([0,0,-1]), ec=sq([1,0,-2]); if(eL<=1&&ec<=1) notes.push(tr('k.seW',...span(L,eL),...span(c,ec))); else warn.push(tr('k.seW0')); } }
     if(type==='boulton'&&st.opt.view==='abaco') extra+=`<p class="note">${esc(tr('k.bsplit'))}</p>`;
-    if(type==='boulton'){ const Sy=S*m.sh[1], B=r/m.sh[0], al=T/(B*B*Sy); cells.push([tr('r.Sy'),sig(Sy,3)],[tr('r.B'),`${sig(B,3)} <small>m</small>`]); lines.push([tr('r.Sy'),sig(Sy,3)],['r/B',sig(m.sh[0],3)],[tr('r.B'),sig(B,3)+' m'],['1/α',sig(1/al,3)+' d']); extra+=`<p>${esc(tr('k.boulton',sig(m.sh[0],3),sig(m.sh[1],3),sig(Sy,3),sig(B,3),sig(1/al,3)))}</p>`; }
+    if(type==='boulton'){ const Sy=S*m.sh[1], B=r/m.sh[0], al=T/(B*B*Sy), a0=bd[0], a1=-bd[1], ka=a0&&a1&&a0!==a1?'':cmp(a0||a1); cells.push([tr('r.Sy'),cmp(a1)+sig(Sy,3)],[tr('r.B'),`${cmp(a0)}${sig(B,3)} <small>m</small>`]); lines.push([tr('r.Sy'),cmp(a1)+sig(Sy,3)],['r/B',sig(m.sh[0],3)],[tr('r.B'),cmp(a0)+sig(B,3)+' m'],['1/α',ka+sig(1/al,3)+' d']); extra+=`<p>${esc(tr('k.boulton',sig(m.sh[0],3),sig(m.sh[1],3),sig(Sy,3),sig(B,3),sig(1/al,3)))}</p>`;
+      bd.forEach((b,i)=>{ if(b) warn.push(tr('k.bB',shp[i].lab,cl(b<0?shp[i].min:shp[i].max))); }); if(V){ const ey=sq([-1,1,0,1]), eB=sq([0,0,-1,0]); if(ey<=1&&eB<=1) notes.push(tr('k.seB',...span(Sy,ey),...span(B,eB))); else warn.push(tr('k.seB0')); } }
+    if(au&&m.capped) warn.push(tr('k.cap'));
+    if(au&&m.nfit<m.nsel) notes.push(tr('k.sub',m.nfit,m.nsel));
     if(D>0){ cells.push([tr('r.K'),`${sig(T/D,3)} <small>m/d</small>`]); lines.push([tr('r.K'),sig(T/D,3)+' m/d']); }
     cells.push([tr('r.rms'),`${sig(rms*1000,2)} <small>mm</small>`],[tr('r.n'),String(P.length)]);
     lines.push([tr('r.rms'),sig(rms*1000,2)+' mm'],[tr('r.n'),String(P.length)],[tr('rp.range'),`${sig(m.rg[0],3)} – ${sig(m.rg[1],3)} ${tuL(ds)}`]);
-    const Bt=m.B*tf(ds);
+    const Bt=m.B*tf(ds), sm=sc==='s′'?tpts(ds,o,false).reduce((a,p)=>Math.max(a,p.s),0):0, sD=sc==='s′'&&sm>=D?tr('k.sD',sig(sm,3),'D',sig(D,3)):'';
     let h=`<h2>${esc(tr('k.t.type'))} · ${esc(tr('m.'+st.method))}</h2>`;
     if(M().corr) h+=`<p>${esc(D>0?tr('k.corr',sig(D,3)):tr('k.needD'))}</p>`;
-    h+=`<p>${esc(tr('k.mp',sig(m.A,4),sig(Bt,4),tuL(ds)))}</p>`;
-    h+=`<p class="eq">T = Q·W / (4π·s) = ${fmt(Q,1)} m³/d · 1 / (4π · ${sig(m.A,4)} m) = <b>${sig(T,3)} m²/d</b></p>`;
+    if(sD) h+=`<p class="bad">${esc(sD)}</p>`;
+    h+=`<p>${esc(tr('k.mp',sig(m.A,4),sig(Bt,4),tuL(ds),sc))}</p>`;
+    h+=`<p class="eq">T = Q·W / (4π·${sc}) = ${fmt(Q,1)} m³/d · 1 / (4π · ${sig(m.A,4)} m) = <b>${sig(T,3)} m²/d</b></p>`;
     h+=`<p class="eq">S = 4·T·t·u / r² = 4 · ${sig(T,3)} · ${sci(m.B,4)} d · 1 / (${sig(r,3)} m)² = <b>${sci(S,3)}</b></p>`+extra;
-    h+=m.auto&&m.se?`<p class="note">${esc(tr('k.auto',st.opt.res==='s'?tr('o.res.s'):tr('o.res.log'),sig(T*m.se[0],2),sci(S*Math.hypot(m.se[0],m.se[1]),2)))}</p>`:`<p class="note">${esc(tr('k.manual'))}</p>`;
-    const calcT=[`T = Q·W/(4·pi·s) = ${fmt(Q,1)}/(4·pi·${sig(m.A,4)}) = ${sig(T,3)} m²/d`,`S = 4·T·t·u/r² = 4·${sig(T,3)}·${sci(m.B,4)}/${sig(r,3)}² = ${sci(S,3)}`];
+    if(cur||!m.auto) notes.unshift(au?tr('k.auto',st.opt.res==='s'?tr('o.res.s'):tr('o.res.log'),sig(eT,2),fS(eS)):tr('k.manual'));
+    h+=warn.map(t=>`<p class="bad">${esc(t)}</p>`).join('')+notes.map(t=>`<p class="note">${esc(t)}</p>`).join('');
+    const calcT=[`T = Q·W/(4·pi·${sc}) = ${fmt(Q,1)}/(4·pi·${sig(m.A,4)}) = ${sig(T,3)} m²/d`,`S = 4·T·t·u/r² = 4·${sig(T,3)}·${sci(m.B,4)} d/${sig(r,3)}² = ${sci(S,3)}`,...[sD,...warn,...notes].filter(Boolean)];
     return {cells,lines,calc:h,calcT,point:o};
   },
   controls(){
@@ -453,21 +514,17 @@ K.type={
     return sh.map((s,i)=>`<label>${s.lab}<input type="range" data-sh="${i}" min="${Math.log10(s.min)}" max="${Math.log10(s.max)}" step="0.01" value="${Math.log10(m.sh[i])}"><output>${sig(m.sh[i],3)}</output></label>`).join('');
   },
   opts:()=>optRes()+optChk('fix','o.fix',Core.TYPE[M().type].shape.length>0)+optChk('deriv','o.deriv',true),
-  doFit(){ const ds=DS(), o=obsOf(ds), m=ensureType(ds,o); if(m&&fitTypeNow(ds,o,m,false)) say(tr('msg.fitted'),true); }
+  doFit(){ const ds=DS(), o=obsOf(ds), m=ensureType(ds,o,true); if(m&&fitTypeNow(ds,o,m,false)) say(tr('msg.fitted'),true); }
 };
 
 // Recta de Cooper-Jacob (también corregida para acuífero libre)
 function jacobFit(ds,o,m){
   const P=tpts(ds,o,M().corr).filter(p=>p.on&&inR(p.t,m.rg));
-  if(P.length<2) return null;
-  const l=Core.linfit(P.map(p=>Math.log10(p.td)),P.map(p=>p.s)); if(!l||!(l.b>0)) return null;
+  if(P.length<2||P.every(p=>p.td===P[0].td)) return null; // con un solo tiempo no hay recta (el resto de coma flotante de la media daba una pendiente falsa, finita o infinita)
+  const l=Core.linfit(P.map(p=>Math.log10(p.td)),P.map(p=>p.s)); if(!l||!(l.b>0&&l.b<Infinity)) return null;
   const Q=Qd(ds), r=num(o.r), T=LN10*Q/(4*PI*l.b), t0=10**(-l.a/l.b), S=2.25*T*t0/(r*r);
   const umax=r*r*S/(4*T*Math.min(...P.map(p=>p.td)));
   return {a:l.a,b:l.b,r2:l.r2,T,t0,S,umax,n:P.length,rms:l.rms};
-}
-function semilogTime(ds,o,m,F0){
-  const P=tpts(ds,o,M().corr), dv=st.opt.deriv?bourdet(P.filter(p=>p.s>0)).filter(d=>d.d>0):[];
-  return {P,dv};
 }
 K.jacob={
   hint:()=>tr('h.line'),
@@ -481,7 +538,7 @@ K.jacob={
     let [x0,x1]=logR(P.map(p=>p.t));
     if(j){ const l0=Math.floor(Math.log10(j.t0*tf(ds))); if(l0<x0&&l0>=x0-2) x0=l0; }
     const [y0,y1,ys]=linR(0,Math.max(...P.map(p=>p.s))*1.06,6);
-    const F=frame(W,H,{xlog:1,x:[x0,x1],y:[y0,y1],ys,inv:st.opt.inv,xl:tr('ax.t',tuL(ds)),yl:tr('ax.s')});
+    const sc=M().corr&&num(ds.D)>0?'s′':'s', F=frame(W,H,{xlog:1,x:[x0,x1],y:[y0,y1],ys,inv:st.opt.inv,xl:tr('ax.t',tuL(ds)),yl:tr(sc==='s′'?'ax.sc':'ax.s')});
     let g=F.g+rangeShade(F,m.rg)+F.clip;
     if(j){
       const sAt=t=>j.a+j.b*Math.log10(t/tf(ds)), ta=10**x0, tb=10**x1;
@@ -492,7 +549,7 @@ K.jacob={
       const k=Math.max(x0,Math.min(Math.ceil(Math.log10(m.rg[0])),x1-1)), edge=k+1>=x1;
       const a2=10**k, b2=10**(k+1), xr=F.X(b2);
       g+=`<line class="fl" x1="${F.X(a2)}" y1="${F.Y(sAt(a2))}" x2="${xr}" y2="${F.Y(sAt(a2))}"/><line class="fl" x1="${xr}" y1="${F.Y(sAt(a2))}" x2="${xr}" y2="${F.Y(sAt(b2))}"/>`;
-      g+=`<text x="${edge?xr-6:xr+6}" y="${(F.Y(sAt(a2))+F.Y(sAt(b2)))/2+4}" class="ttl" text-anchor="${edge?'end':'start'}">Δs = ${sig(j.b,3)} m</text>`;
+      g+=`<text x="${edge?xr-6:xr+6}" y="${(F.Y(sAt(a2))+F.Y(sAt(b2)))/2+4}" class="ttl" text-anchor="${edge?'end':'start'}">Δ${sc} = ${sig(j.b,3)} m</text>`;
     }
     for(const d of dv) g+=`<circle class="dv" cx="${F.X(d.t)}" cy="${F.Y(d.d)}" r="3.2"/>`;
     for(const p of P){ const use=p.on&&inR(p.t,m.rg); g+=use?`<circle class="pt" cx="${F.X(p.t)}" cy="${F.Y(p.s)}" r="3.6"/>`:`<circle class="px" cx="${F.X(p.t)}" cy="${F.Y(p.s)}" r="3.6"/>`; }
@@ -504,7 +561,8 @@ K.jacob={
   res(){
     const ds=DS(), o=obsOf(ds), m=o.m&&o.m[st.method]; if(!m||!m.rg) return null;
     const j=jacobFit(ds,o,m); if(!j) return null;
-    const Q=Qd(ds), r=num(o.r), D=num(ds.D), ok=j.umax<num(st.opt.ulim), t0=j.t0*tf(ds);
+    const Q=Qd(ds), r=num(o.r), D=num(ds.D), ok=j.umax<num(st.opt.ulim), t0=j.t0*tf(ds), sc=M().corr&&D>0?'s′':'s';
+    const sm=sc==='s′'?tpts(ds,o,false).reduce((a,p)=>Math.max(a,p.s),0):0, sD=sc==='s′'&&sm>=D?tr('k.sD',sig(sm,3),'D',sig(D,3)):'';
     const cells=[[tr('r.T'),`${sig(j.T,3)} <small>m²/d</small>`],[tr('r.S'),sci(j.S,3)]];
     const lines=[[tr('r.T'),sig(j.T,3)+' m²/d'],[tr('r.S'),sci(j.S,3)]];
     if(D>0){ cells.push([tr('r.K'),`${sig(j.T/D,3)} <small>m/d</small>`]); lines.push([tr('r.K'),sig(j.T/D,3)+' m/d']); }
@@ -512,13 +570,14 @@ K.jacob={
     lines.push([tr('r.rms'),sig(j.rms*1000,2)+' mm'],[tr('r.n'),String(j.n)],[tr('rp.range'),`${sig(m.rg[0],3)} – ${sig(m.rg[1],3)} ${tuL(ds)}`]);
     let h=`<h2>${esc(tr('k.t.jacob'))}</h2>`;
     if(M().corr) h+=`<p>${esc(D>0?tr('k.corr',sig(D,3)):tr('k.needD'))}</p>`;
-    h+=`<p>${esc(tr('k.jline',sig(m.rg[0],3),sig(m.rg[1],3),tuL(ds),sig(j.b,4),sig(t0,4)))}</p>`;
-    h+=lineP(tr('k.xlogt',tuL(ds)),M().corr&&D>0?'s′':'s',j.a-j.b*Math.log10(tf(ds)),j.b,j.r2);
-    h+=`<p class="eq">T = 2,303·Q / (4π·Δs) = 2,303 · ${fmt(Q,1)} m³/d / (4π · ${sig(j.b,4)} m) = <b>${sig(j.T,3)} m²/d</b></p>`.replace('2,303',st.lang==='en'?'2.303':'2,303').replace('2,303',st.lang==='en'?'2.303':'2,303');
+    if(sD) h+=`<p class="bad">${esc(sD)}</p>`;
+    h+=`<p>${esc(tr(sc==='s′'?'k.jlineC':'k.jline',sig(m.rg[0],3),sig(m.rg[1],3),tuL(ds),sig(j.b,4),sig(t0,4)))}</p>`;
+    h+=lineP(tr('k.xlogt',tuL(ds)),sc,j.a-j.b*Math.log10(tf(ds)),j.b,j.r2);
+    h+=`<p class="eq">T = 2,303·Q / (4π·Δ${sc}) = 2,303 · ${fmt(Q,1)} m³/d / (4π · ${sig(j.b,4)} m) = <b>${sig(j.T,3)} m²/d</b></p>`.replace('2,303',st.lang==='en'?'2.303':'2,303').replace('2,303',st.lang==='en'?'2.303':'2,303');
     h+=`<p class="eq">S = 2,25·T·t₀ / r² = 2,25 · ${sig(j.T,3)} · ${sci(j.t0,4)} d / (${sig(r,3)} m)² = <b>${sci(j.S,3)}</b></p>`.replace(/2,25/g,st.lang==='en'?'2.25':'2,25');
     h+=`<p class="${ok?'ok':'bad'}">${esc(tr(ok?'k.uok':'k.ubad',sci(j.umax,2),fmt(num(st.opt.ulim),2)))}</p>`;
-    if(st.opt.deriv) h+=`<p class="note">${esc(tr('k.deriv',sig(j.b/LN10,3)))}</p>`;
-    const calcT=[`T = 2.303·Q/(4·pi·ds) = 2.303·${fmt(Q,1)}/(4·pi·${sig(j.b,4)}) = ${sig(j.T,3)} m²/d`,`S = 2.25·T·t0/r² = 2.25·${sig(j.T,3)}·${sci(j.t0,4)}/${sig(r,3)}² = ${sci(j.S,3)}`,tr(ok?'k.uok':'k.ubad',sci(j.umax,2),fmt(num(st.opt.ulim),2))];
+    if(st.opt.deriv) h+=`<p class="note">${esc(tr('k.deriv',sig(j.b/LN10,3),sc))}</p>`;
+    const c1=fmt(2.303,3), c2=fmt(2.25,2), calcT=[`T = ${c1}·Q/(4·pi·d${sc}) = ${c1}·${fmt(Q,1)}/(4·pi·${sig(j.b,4)}) = ${sig(j.T,3)} m²/d`,`S = ${c2}·T·t0/r² = ${c2}·${sig(j.T,3)}·${sci(j.t0,4)} d/${sig(r,3)}² = ${sci(j.S,3)}`,sD,tr(ok?'k.uok':'k.ubad',sci(j.umax,2),fmt(num(st.opt.ulim),2))].filter(Boolean);
     return {cells,lines,calc:h,calcT,point:o};
   },
   opts:()=>optUlim()+optChk('inv','o.inv',true)+optChk('deriv','o.deriv',true)
@@ -1053,7 +1112,7 @@ function panelData(){
   if(t==='time'){
     const o=obsOf(ds);
     h+=row(inp('Q',tr('f.Q'),ds.Q),sel('Qu',tr('f.unit'),ds.Qu,QU),'row3');
-    h+=row(sel('Tu',tr('f.tu'),ds.Tu,TU),mm.ds==='leaky.time'?inp('Dp',tr('f.Dp'),ds.Dp,opt):inp('D',tr('f.D'),ds.D,mm.corr?'':opt));
+    h+=row(sel('Tu',tr('f.tu'),ds.Tu,TU),mm.ds==='leaky.time'?inp('Dp',tr('f.Dp'),ds.Dp,opt):inp('D',tr(mm.corr?'f.D0':'f.D'),ds.D,mm.corr?'':opt));
     h+=row(sel('act',tr('f.act'),String(ds.act||0),ds.obs.map((ob,i)=>[String(i),ob.name||('P'+(i+1))])),inp('r',tr('f.r'),o.r,'','data-ok'),'row3');
     h+=`<label for="d_name">${esc(tr('f.name'))}</label><input id="d_name" data-ok="name" value="${esc(o.name)}">`;
     h+=`<label for="d_txt">${esc(tr('f.data'))}</label><textarea id="d_txt" data-ok="txt" spellcheck="false">${esc(o.txt)}</textarea>`;
@@ -1185,14 +1244,14 @@ function eqRows(mk){
   switch(mk){
     case 'theis': case 'theisL':
       if(m.corr) R.push(CORR);
-      R.push(['e.sol','s = {Q|4πT}·W(u)'],U,W0,['e.mp','T = {Q·W(u)|4π·s};;S = {4T·t·u|r^2}'],KD,FIT);
-      if(dv) R.push(['e.deriv','{ds|d ln t} = {Q|4πT}·e^{−u}'],BD);
+      R.push(['e.sol',`${m.corr?'s′':'s'} = {Q|4πT}·W(u)`],U,W0,['e.mp',`T = {Q·W(u)|4π·${m.corr?'s′':'s'}};;S = {4T·t·u|r^2}`],KD,FIT);
+      if(dv) R.push(['e.deriv',`{d${m.corr?'s′':'s'}|d ln t} = {Q|4πT}·e^{−u}`],BD);
       break;
     case 'jacob': case 'jacobL':
       if(m.corr) R.push(CORR);
-      R.push(WAP,JAC,['e.var',`X = log t;;Y = ${m.corr?'s′':'s'}`],LIN,['e.coef','b = {2,303Q|4πT} = Δs;;a = b·log {2,25T|r^2S}'],
+      R.push(WAP,JAC,['e.var',`X = log t;;Y = ${m.corr?'s′':'s'}`],LIN,['e.coef',`b = {2,303Q|4πT} = Δ${m.corr?'s′':'s'};;a = b·log {2,25T|r^2S}`],
         ['e.slope','T = {2,303Q|4π·b}'],['e.int','t_0 = 10^{−a/b};;S = {2,25T·t_0|r^2}'],VAL,KD);
-      if(dv) R.push(['e.deriv','{ds|d ln t} = {b|2,303}'],BD);
+      if(dv) R.push(['e.deriv',`{d${m.corr?'s′':'s'}|d ln t} = {b|2,303}`],BD);
       break;
     case 'thiem':
       R.push(['e.sol','s = {Q|2πT}·ln {R|r}'],['e.var','X = log r;;Y = s'],LIN,['e.coef','b = −{2,303Q|2πT} = −Δs;;a = −b·log R'],
@@ -1338,7 +1397,9 @@ function info(){
   $('readout').innerHTML=r?r.cells.map(c=>`<div><span>${esc(c[0])}</span><b class="big${c[1].replace(/<[^>]+>/g,'').length>11?' long':''}">${c[1]}</b></div>`).join(''):'';
   // Primero la aplicación a los datos; debajo, la explicación del método, las hipótesis y las ecuaciones
   const mb=methodHTML(st.method);
-  $('calc').innerHTML=r?r.calc.replace('</h2>','</h2>'+`<h3>${esc(tr('e.app'))}</h3>`)+mb:`<h2>${esc(tr('m.'+st.method))}</h2>`+mb;
+  // sin resultado (p. ej. Jacob corregido sin recta) igual se avisa si el descenso máximo alcanza el espesor inicial D
+  const D=num(DS().D), sm=!r&&M().corr&&D>0?tpts(DS(),obsOf(DS()),false).reduce((a,p)=>Math.max(a,p.s),0):0;
+  $('calc').innerHTML=r?r.calc.replace('</h2>','</h2>'+`<h3>${esc(tr('e.app'))}</h3>`)+mb:`<h2>${esc(tr('m.'+st.method))}</h2>`+(sm>0&&sm>=D?`<p class="bad">${esc(tr('k.sD',sig(sm,3),'D',sig(D,3)))}</p>`:'')+mb;
   $('hint').textContent=k.hint();
   const vw=$('views'); vw.hidden=!k.views&&!k.toggle&&!k.zoom;
   let vh='';
@@ -1375,8 +1436,10 @@ function onField(e){
     const k=el.dataset.k;
     if(k==='act'){ ds.act=+el.value; rebuild=true; }
     else{
-      ds[k]=el.value;
-      if(k==='Tu'){ if(ds.obs) ds.obs.forEach(o=>{ for(const mk in o.m){ o.m[mk].rg=null; o.m[mk].ts=null; } }); if(ds.m) for(const mk in ds.m){ ds.m[mk].rg=null; } }
+      const f0=tf(ds); ds[k]=el.value;
+      // unidad de tiempo: los mismos números son otros días. Las curvas tipo (B en días) se reescalan para seguir sobre los datos, igual que
+      // un nuevo ajuste, y conservan el tramo (en los números del usuario) y el ajuste manual; los demás vuelven a su tramo inicial
+      if(k==='Tu'){ const q=f0/tf(ds); if(ds.obs) ds.obs.forEach(o=>{ for(const mk in o.m){ const m=o.m[mk]; if(m.B>0) m.B*=q; else m.rg=null; m.ts=null; } }); if(ds.m) for(const mk in ds.m){ ds.m[mk].rg=null; } }
       if(k==='txt'){ ds.off=[]; ds.m={}; delete ZM[st.method]; }
       if(k==='tp'||k==='r'&&DSTYPE[M().ds]==='rec'){ ds.m={}; }
       if(k==='Qs'||k==='dur'){ ds.off=[]; }
@@ -1462,8 +1525,9 @@ function up(){
   if(drag.box&&drag.moved){ if(drag.e&&geo&&geo.zoom) boxZoom(drag.m,drag.e); drag=null; return; }
   if(!drag.moved&&geo&&geo.picks){ let best=null, bd=14; for(const p of geo.picks){ const d=Math.hypot(p.px-drag.m.x,p.py-drag.m.y); if(d<bd){ bd=d; best=p; } } if(best){ best.toggle(); draw(); } }
   if(geo&&geo.drag&&geo.drag.end) geo.drag.end();
-  if(drag.moved) draw();
-  drag=null; save();
+  const mv=drag.moved; drag=null; // el último dibujo va sin arrastre: al soltar una barra, ensureType rehace el ajuste automático
+  if(mv) draw();
+  save();
 }
 svg.addEventListener('pointerup',up); svg.addEventListener('pointercancel',up);
 // Ctrl + rueda (o el gesto de pellizcar del trackpad) acerca y aleja; doble clic vuelve a ver todo
