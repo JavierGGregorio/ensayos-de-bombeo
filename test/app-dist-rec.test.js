@@ -23,6 +23,14 @@ const cnum=(r,lab)=>A.num(cell(r,lab).split(' ')[0]);
 // Recuperación exacta de Theis (scipy exp1): Q = 1000 m³/d, T = 500 m²/d, S = S′ = 10⁻⁴, tp = 1440 min; t′ (min), s′ (m) a r = 30 m y 0,1 m
 const THEIS30=[[1,1.147407252],[1.5,1.086277285],[2,1.042233249],[3,0.9795076792],[4,0.934683273],[5,0.8997909699],[7,0.8470459386],[10,0.7910492324],[15,0.727408146],[20,0.6823396473],[30,0.6190658647],[40,0.5744446766],[60,0.5121350332],[80,0.4684999137],[100,0.4350916865],[150,0.3756793229],[200,0.3348380781],[300,0.2797433283],[400,0.2428592271],[600,0.1947577764],[800,0.1638607326],[1000,0.1419598108]];
 const WELL01=[[1,1.157548524],[1.5,1.093072],[2,1.04734119],[3,0.9829197658],[4,0.9372440078],[5,0.9018397942],[7,0.8485087125],[10,0.7920717642],[15,0.7280878579],[20,0.6828478225],[30,0.6194024343],[40,0.5746954321],[60,0.5122999969],[80,0.4686220168],[100,0.4351881043],[150,0.3757415835],[200,0.3348833511],[300,0.2797717765],[400,0.2428794039],[600,0.194769909],[800,0.1638690197],[1000,0.1419658971]];
+// Los mismos, exactos a r = 2 m, y a r = 1 m con ruido normal (numpy default_rng): 1 mm con semilla 1 y 2 mm con semilla 1012
+const THEIS2=[[1,1.157502837],[1.5,1.093041552],[2,1.047318362],[3,0.9829045572],[4,0.9372326091],[5,0.9018306816],[7,0.8485022124],[10,0.7920672235],[15,0.7280848412],[20,0.6828455678],[30,0.6194009414],[40,0.57469432],[60,0.5122992653],[80,0.4686214754],[100,0.4351876768],[150,0.3757413074],[200,0.3348831503],[300,0.2797716504],[400,0.2428793145],[600,0.1947698553],[800,0.1638689829],[1000,0.1419658701]];
+const NOISY1=[[1,1.157882771],[1.5,1.093886063],[2,1.047665963],[3,0.9816128349],[4,0.9381465354],[5,0.9022839078],[7,0.8479701464],[10,0.7926517557],[15,0.7284516818],[20,0.6831413956],[30,0.6194304861],[40,0.5752418691],[60,0.5115633613],[80,0.4684589725],[100,0.4347058789],[150,0.3763403612],[200,0.3349230234],[300,0.2794792885],[400,0.2420974733],[600,0.1945127035],[800,0.1638771527],[1000,0.1416902875]];
+const STUCK1=[[1,1.156725293],[1.5,1.092814651],[2,1.050532502],[3,0.978181102],[4,0.9321492133],[5,0.902909306],[7,0.8453620841],[10,0.7921414501],[15,0.732038049],[20,0.6808582961],[30,0.6244541353],[40,0.5719971504],[60,0.5135945267],[80,0.4681223061],[100,0.4354448778],[150,0.373453119],[200,0.3371210925],[300,0.2766527552],[400,0.2426039981],[600,0.1931339384],[800,0.1660359016],[1000,0.1396294631]];
+// Recuperación de Hantush con goteo real (W(u, r/L) por cuadratura con scipy, comprobada con los valores de mpmath de G1): mismos Q, T, S y tp,
+// r = 5 m y L = 500 m (r/L = 0,01, c = L²/T = 500 d); exacta y con 1 mm de ruido (semilla 2000)
+const HANT5=[[1,0.5907210327],[1.5,0.5273787841],[2,0.4827312711],[3,0.420418193],[4,0.376812543],[5,0.3434544344],[7,0.2941601177],[10,0.2436595964],[15,0.189282744],[20,0.1533128635],[30,0.1074644218],[40,0.07919044065],[60,0.0465605628],[80,0.0290714145],[100,0.01881110792],[150,0.006938817857],[200,0.002760565174],[300,0.0004918285902],[400,0.00009564710474],[600,0.000004139093075],[800,1.975772784e-7],[1000,9.973381228e-9]];
+const VALLEY5=[[1,0.5920646585],[1.5,0.5282459219],[2,0.4825529277],[3,0.420473305],[4,0.3765293409],[5,0.343207896],[7,0.2956512216],[10,0.2432509817],[15,0.1896515111],[20,0.1525170273],[30,0.1085778025],[40,0.07975423989],[60,0.04775585704],[80,0.02826974102],[100,0.0188002702],[150,0.008796160944],[200,0.00411551864],[300,0.001101890987],[400,0.001697218407],[600,-0.0004551853327],[800,0.001644972728],[1000,0.0003284674379]];
 
 test('De Glee: tocar un punto, excluirlo en Hantush-Jacob o cambiar el criterio rehace el ajuste automático; Incluir todos vuelve al original',()=>{
   // referencias: scipy (k0 + least_squares) sobre el ejemplo 4, Q = 761 m³/d; antes quedaba T = 1935, L = 845 como ajuste automático
@@ -90,16 +98,42 @@ test('Curva de recuperación: S o r/L en su cota, y S en el pozo de bombeo, se a
   let ds=setup('reccurve',2,{leaky:false}); assert.deepEqual(ds.m.reccurve.bnd,[false,true]); near(ds.m.reccurve.S,Math.exp(-25),1e-9,'S');
   let r=A.K.reccurve.res(); assert.equal(cell(r,'Almacenamiento S'),'—'); assert.match(r.calc,/<p class="bad">S queda en su cota/);
   assert.ok(r.calcT.some(l=>/^S queda en su cota/.test(l))); assert.match(r.calcT[0],/S = —/);
-  // recuperación exacta de Theis a 30 m con goteo: r/L termina en 10⁻⁴ (antes L = 300000 m y c = 1,8·10⁸ d)
-  ds=A.example(2); Object.assign(ds,{Q:'1000',Qu:'1',Tu:'1440',tp:'1440',r:'30',txt:tsv(THEIS30),off:[],m:{}}); A.st().opt.leaky=true; A.draw();
-  near(ds.m.reccurve.T,500,1e-4,'T'); near(ds.m.reccurve.S,1e-4,2e-3,'S'); assert.equal(ds.m.reccurve.bnd[2],true);
-  r=A.K.reccurve.res(); assert.equal(cell(r,'Factor de goteo L'),'—'); assert.equal(cell(r,'Resistencia c'),'—'); assert.match(r.calc,/r\/L queda en su cota inferior/);
-  // sin goteo el ajuste de esos datos es exacto y no hay avisos
-  A.st().opt.leaky=false; A.draw(); near(ds.m.reccurve.T,500,1e-6,'T'); near(ds.m.reccurve.S,1e-4,1e-5,'S'); assert.doesNotMatch(A.K.reccurve.res().calc,/class="bad"/);
+  // recuperación exacta de Theis a 30 y a 2 m con goteo: r/L termina en 10⁻⁴ (antes L = 300000 m y c = 1,8·10⁸ d a 30 m), y el goteo
+  // mínimo que impone la cota sesga S en el piezómetro cercano (a 2 m se daba S = 1,06·10⁻³, 11 veces el real): ni S, ni L, ni c
+  for(const [rr,data] of [['30',THEIS30],['2',THEIS2]]){
+    ds=A.example(2); Object.assign(ds,{Q:'1000',Qu:'1',Tu:'1440',tp:'1440',r:rr,txt:tsv(data),off:[],m:{}}); A.st().opt.leaky=true; A.draw();
+    near(ds.m.reccurve.T,500,1e-3,'T'); assert.equal(ds.m.reccurve.bnd[2],true);
+    r=A.K.reccurve.res(); for(const k of ['Almacenamiento S','Factor de goteo L','Resistencia c']) assert.equal(cell(r,k),'—',`r = ${rr} m: ${k}`);
+    assert.match(r.calc,/r\/L queda en su cota inferior \(10⁻⁴\): no se detecta goteo, y el goteo mínimo que impone la cota puede sesgar S, así que S, L y c no se dan/);
+    // sin goteo el ajuste de esos datos es exacto y no hay avisos
+    A.st().opt.leaky=false; A.draw(); near(ds.m.reccurve.T,500,1e-6,'T'); near(ds.m.reccurve.S,1e-4,1e-5,'S');
+    r=A.K.reccurve.res(); assert.doesNotMatch(r.calc,/class="bad"/); near(A.num(cell(r,'Almacenamiento S')),1e-4,5e-3,`r = ${rr} m: S en el panel`);
+  }
   // pozo de bombeo (r = 0,1 m) con goteo: T sale bien, pero antes se daban S = 0,41 (real 10⁻⁴), L = 1000 m y c = 2001 d
   Object.assign(ds,{r:'0,1',txt:tsv(WELL01),m:{}}); A.st().opt.leaky=true; A.draw(); near(ds.m.reccurve.T,500,2e-3,'T');
   r=A.K.reccurve.res(); for(const k of ['Almacenamiento S','Factor de goteo L','Resistencia c']) assert.equal(cell(r,k),'—',k);
   assert.match(r.calc,/r &lt; 1 m \(pozo de bombeo\) la recuperación solo determina T/); near(cnum(r,'Transmisividad T'),500,2e-3,'T en el panel');
+});
+
+test('Curva de recuperación: S detenido justo antes de su cota, o con un error estándar de más de un factor 10, no se da; con goteo tampoco L ni c',()=>{
+  const fit=(rr,data,leaky)=>{ const ds=setup('reccurve',2,{leaky}); Object.assign(ds,{Q:'1000',Qu:'1',Tu:'1440',tp:'1440',r:rr,txt:tsv(data),off:[],m:{}}); A.draw(); return [ds.m.reccurve,A.K.reccurve.res()]; };
+  // Theis con 1 mm de ruido a 1 m, sin goteo: ln S se detiene en −24,996, justo antes de la cota −25, sin que lm la marque (antes se daba
+  // S = 1,39·10⁻¹¹ sin aviso)
+  let [m,r]=fit('1',NOISY1,false); assert.ok(Math.log(m.S)>-25&&Math.log(m.S)<-24.9,`ln S = ${Math.log(m.S)}`); near(m.T,500,2e-3,'T');
+  assert.equal(cell(r,'Almacenamiento S'),'—'); assert.match(r.calc,/<p class="bad">S queda en su cota \(1,39·10⁻¹¹\): estos datos no lo determinan/);
+  assert.ok(r.calcT.some(l=>/^S queda en su cota/.test(l))); near(cnum(r,'Transmisividad T'),500,2e-3,'T en el panel');
+  // con 2 mm de ruido lm no sale del punto de partida (S = 10⁻⁷, el menor de la búsqueda inicial), lejos de la cota: s′ no depende de S y su
+  // error estándar es enorme (antes S = 1,00·10⁻⁷ se daba como resultado)
+  [m,r]=fit('1',STUCK1,false); near(m.S,1e-7,1e-6,'S'); assert.ok(!m.bnd[1]); near(m.T,500,3e-3,'T');
+  assert.equal(cell(r,'Almacenamiento S'),'—'); assert.match(r.calc,/<p class="bad">S queda muy incierto \(1,00·10⁻⁷, con un error estándar de más de un factor 10\): estos datos no lo determinan/);
+  // Hantush exacto a 5 m con goteo: todo queda determinado y sin avisos (S = 10⁻⁴, L = 500 m, c = L²/T = 500 d)
+  [m,r]=fit('5',HANT5,true); near(m.S,1e-4,1e-5,'S'); near(5/m.b,500,1e-5,'L'); assert.doesNotMatch(r.calc,/class="bad"/);
+  near(cnum(r,'Factor de goteo L'),500,1e-3,'L en el panel'); near(cnum(r,'Resistencia c'),500,1e-3,'c en el panel');
+  // con 1 mm de ruido el ajuste solo fija c·S y se va por el valle (antes S = 7,81·10⁻⁸, L = 17918 m y c = 641907 d); T sigue bien
+  [m,r]=fit('5',VALLEY5,true); near(cnum(r,'Transmisividad T'),500,3e-3,'T en el panel');
+  for(const k of ['Almacenamiento S','Factor de goteo L','Resistencia c']) assert.equal(cell(r,k),'—',k);
+  assert.match(r.calc,/<p class="bad">S queda muy incierto \([^)]*\): estos datos no lo determinan\. Con goteo el ajuste fija sobre todo c·S, así que sin S tampoco quedan determinados L ni c\.<\/p>/);
+  assert.equal(r.lines.find(l=>l[0]==='r/L')[1],'—'); assert.match(r.calcT[0],/S = —; r\/L = —$/);
 });
 
 test('Recta de recuperación: el R² de la recta por (0, 0) es el centrado, comparable con el de la recta libre',()=>{
@@ -151,18 +185,18 @@ test('Cálculo para el informe: las constantes llevan el separador decimal del i
     for(const mk of MK) for(let e=0;e<A.EXAMPLES[A.METHODS[mk].ds].length;e++) for(const [origin,leaky] of [[true,true],[false,false]]){
       Object.assign(s.opt,{origin,leaky,res:'s',view:'abaco'}); const k=A.method(mk); A.example(e); k.draw(800,500); const r=k.res(); if(r) out.push(...r.calcT.map(l=>[`${mk} ${e+1}`,l]));
     }
-    // con avisos: De Glee con L en su cota, Thiem-Dupuit con s ≥ H₀ y la curva de recuperación con r/L en su cota o en el pozo de bombeo
+    // con avisos: De Glee con L en su cota, Thiem-Dupuit con s ≥ H₀ y la curva de recuperación con r/L en su cota, en el pozo de bombeo o con S muy incierto
     let k=A.method('deglee'), ds=A.example(0); ds.txt=tsv([[10,0.06],[30,0.15],[90,0.3],[200,0.5]]); k.draw(800,500); out.push(...k.res().calcT.map(l=>['deglee cota',l]));
     k=A.method('dupuit'); ds=A.example(0); ds.txt=tsv([[5,23],[10,0.7],[30,0.42],[70,0.21]]); k.draw(800,500); out.push(...k.res().calcT.map(l=>['dupuit s ≥ H₀',l]));
     s.opt.leaky=true; k=A.method('reccurve');
-    for(const [r,data] of [['30',THEIS30],['0,1',WELL01]]){ ds=A.example(2); Object.assign(ds,{tp:'1440',r,txt:tsv(data)}); k.draw(800,500); out.push(...k.res().calcT.map(l=>['reccurve r = '+r,l])); }
+    for(const [r,data] of [['30',THEIS30],['0,1',WELL01],['5',VALLEY5]]){ ds=A.example(2); Object.assign(ds,{tp:'1440',r,txt:tsv(data)}); k.draw(800,500); out.push(...k.res().calcT.map(l=>['reccurve r = '+r,l])); }
     return out;
   };
   // cada línea pasa por el generador de PDF sin caracteres que no pueda escribir (saldrían como '?')
   const pdfOk=l=>{ const d=PDF.create(); d.page(); d.font(false,8.6).text(15,20,l); return ![...Buffer.from(d.save('x')).toString('latin1').matchAll(/\(((?:[^()\\]|\\.)*)\) Tj/g)].some(m=>m[1].includes('?')); };
   for(const lang of ['es','en','pt']){ const L=all(lang); assert.ok(L.length>25);
     for(const [id,l] of L){ if(lang!=='en') assert.doesNotMatch(l,/\d\.\d/,`${lang} ${id}: ${l}`); assert.ok(pdfOk(l),`${lang} ${id}, PDF: ${l}`); }
-    for(const key of ['k.dgLhi','k.sD','k.rcbnd','k.rcS0','k.rcLlo','k.rcrw']){
+    for(const key of ['k.dgLhi','k.sD','k.rcbnd','k.rcS0','k.rcLlo','k.rcrw','k.rcse','k.rcSc']){
       const frag=A.I18N[key][['es','en','pt'].indexOf(lang)].split(/\{\d\}/).sort((a,b)=>b.length-a.length)[0].slice(0,20);
       assert.ok(L.some(([,l])=>l.includes(frag)),`${lang}: falta el aviso ${key}`);
     }

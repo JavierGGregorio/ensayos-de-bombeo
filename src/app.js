@@ -863,8 +863,10 @@ K.reccurve={
     const T0=lf&&lf.b>0?LN10*Q/(4*PI*lf.b):100;
     let best=null; for(let ls=-7;ls<=-0.5;ls+=0.25){ const S=10**ls; const e=P.reduce((a,p)=>a+(p.s-recModel(ds,T0,S,leaky?0.05:0,p.t))**2,0); if(!best||e<best.e) best={S,e}; }
     const p0=[Math.log(T0),Math.log(best.S)]; if(leaky) p0.push(Math.log(0.05));
-    const fit=Core.lm(p=>P.map(q=>q.s-recModel(ds,Math.exp(p[0]),Math.exp(p[1]),leaky?Math.exp(p[2]):0,q.t)),p0,{lo:[-20,-25,Math.log(1e-4)],hi:[25,0,Math.log(5)]});
-    Object.assign(m,{T:Math.exp(fit.p[0]),S:Math.exp(fit.p[1]),b:leaky?Math.exp(fit.p[2]):0,rms:fit.rms,n:P.length,leaky,key:K.reccurve.key(ds),bnd:fit.bnd,capped:fit.capped});
+    const lo=[-20,-25,Math.log(1e-4)], hi=[25,0,Math.log(5)], fit=Core.lm(p=>P.map(q=>q.s-recModel(ds,Math.exp(p[0]),Math.exp(p[1]),leaky?Math.exp(p[2]):0,q.t)),p0,{lo,hi});
+    // bnd: en una cota o a menos de 0,1 de ella (en ln), porque con el SSE casi plano hacia la cota (S → 0 en un piezómetro cercano,
+    // r/L → 10⁻⁴ sin goteo) lm se detiene a veces justo antes (ln S = −24,9995); se: errores estándar de ln T, ln S y ln r/L
+    Object.assign(m,{T:Math.exp(fit.p[0]),S:Math.exp(fit.p[1]),b:leaky?Math.exp(fit.p[2]):0,rms:fit.rms,n:P.length,leaky,key:K.reccurve.key(ds),bnd:fit.p.map((v,i)=>fit.bnd[i]||v<=lo[i]+0.1||v>=hi[i]-0.1),se:fit.se,capped:fit.capped});
     if(!silent) say(tr('msg.fitted'),true);
   },
   draw(W,H){
@@ -880,18 +882,22 @@ K.reccurve={
   },
   res(){
     const ds=DS(), r=num(ds.r), m=K.reccurve.ensure(ds); if(!(m.T>0)||!(r>0)) return null;
-    // Un parámetro en su cota no queda determinado; r/L en la cota inferior (10⁻⁴) es que no se detecta goteo, y en la superior (5) que los
-    // datos no siguen el modelo: L y c no se calculan. Con r < 1 m (pozo de bombeo) u′ es tan pequeño que s′ casi no depende de S, y con goteo
-    // solo de c·S: la recuperación da T, pero no S, L ni c
-    const bd=m.bnd||[], pw=r<1, lk=m.leaky&&m.b>0, T=bd[0]?NaN:m.T, S=bd[1]||pw?NaN:m.S, L=lk&&!bd[2]&&!pw?r/m.b:NaN, c=L*L/T;
+    // Un parámetro en su cota (o casi, ver doFit) o con un error estándar de más de un factor 10 (se de ln S o de ln r/L > ln 10) no queda
+    // determinado. r/L en la cota inferior (10⁻⁴) es que no se detecta goteo, y el goteo mínimo que impone la cota sesga S en los piezómetros
+    // cercanos (exactos de Theis a 2 m: S 11 veces mayor): ni S, ni L, ni c; en la superior (5), que los datos no siguen el modelo: ni L ni c.
+    // Con goteo el ajuste fija sobre todo c·S: sin S tampoco L ni c. Con r < 1 m (pozo de bombeo) u′ es tan pequeño que s′ casi no depende
+    // de S: la recuperación da T, pero no S, L ni c
+    const bd=m.bnd||[], se=m.se||[], pw=r<1, lk=m.leaky&&m.b>0, nl=lk&&bd[2]&&m.b<1, sS=!bd[1]&&se[1]>Math.LN10, sb=lk&&!bd[2]&&se[2]>Math.LN10;
+    const T=bd[0]?NaN:m.T, S=bd[1]||sS||pw||nl?NaN:m.S, B=lk&&isFinite(S)&&!bd[2]&&!sb?m.b:NaN, L=r/B, c=L*L/T;
     const vc=(x,u)=>isFinite(x)?`${sig(x,3)} <small>${u}</small>`:'—', vl=(x,u)=>isFinite(x)?sig(x,3)+' '+u:'—';
     const cells=[[tr('r.T'),vc(T,'m²/d')],[tr('r.S'),sci(S,3)]], lines=[[tr('r.T'),vl(T,'m²/d')],[tr('r.S'),sci(S,3)]];
     let h=`<h2>${esc(tr('k.t.reccurve'))}</h2>`;
-    if(lk){ cells.push([tr('r.L'),vc(L,'m')],[tr('r.c'),vc(c,'d')]); lines.push(['r/L',sig(m.b,3)],[tr('r.L'),vl(L,'m')],[tr('r.c'),vl(c,'d')]); if(isFinite(c)) h+=`<p class="eq">r/L = ${sig(m.b,3)} · L = <b>${sig(L,3)} m</b> · c = <b>${sig(c,3)} d</b></p>`; }
+    if(lk){ cells.push([tr('r.L'),vc(L,'m')],[tr('r.c'),vc(c,'d')]); lines.push(['r/L',sig(B,3)],[tr('r.L'),vl(L,'m')],[tr('r.c'),vl(c,'d')]); if(isFinite(c)) h+=`<p class="eq">r/L = ${sig(B,3)} · L = <b>${sig(L,3)} m</b> · c = <b>${sig(c,3)} d</b></p>`; }
     cells.push([tr('r.rms'),`${sig(m.rms*1000,2)} <small>mm</small>`],[tr('r.n'),String(m.n)]); lines.push([tr('r.rms'),sig(m.rms*1000,2)+' mm'],[tr('r.n'),String(m.n)]);
-    const calcT=[`T = ${vl(T,'m²/d')}; S = ${sci(S,3)}`+(m.leaky?`; r/L = ${sig(m.b,3)}`:'')];
-    for(const w of [bd[0]?tr('k.rcbnd','T',sig(m.T,3)+' m²/d'):'',bd[1]?tr('k.rcbnd','S',sci(m.S,3))+(m.S<0.5?' '+tr('k.rcS0'):''):'',pw?tr('k.rcrw'):lk&&bd[2]?tr(m.b<1?'k.rcLlo':'k.rcLhi'):'',m.capped?tr('k.rccap'):''])
-      if(w){ h+=`<p class="bad">${esc(w)}</p>`; calcT.push(w); }
+    const calcT=[`T = ${vl(T,'m²/d')}; S = ${sci(S,3)}`+(m.leaky?`; r/L = ${sig(B,3)}`:'')];
+    const wS=bd[1]?tr('k.rcbnd','S',sci(m.S,3))+(m.S<0.5?' '+tr('k.rcS0'):''):!pw&&!nl&&sS?tr('k.rcse','S',sci(m.S,3)):'';
+    for(const w of [bd[0]?tr('k.rcbnd','T',sig(m.T,3)+' m²/d'):'',wS&&lk&&!pw&&!bd[2]?wS+' '+tr('k.rcSc'):wS,pw?tr('k.rcrw'):lk&&bd[2]?tr(m.b<1?'k.rcLlo':'k.rcLhi'):'',
+      !pw&&sb&&isFinite(S)?tr('k.rcse','r/L',sig(m.b,3)):'',m.capped?tr('k.rccap'):'']) if(w){ h+=`<p class="bad">${esc(w)}</p>`; calcT.push(w); }
     return {cells,lines,calc:h,calcT};
   },
   opts:()=>optChk('leaky','o.leaky',true)
