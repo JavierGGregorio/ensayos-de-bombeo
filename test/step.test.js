@@ -103,6 +103,27 @@ test('Rorabaugh: P y C solo cuando quedan determinados',()=>{
   ({h,r}=run(Q=>3e-3*Q)); assert.equal(r.ok,false);
 });
 
+test('Rorabaugh: P indeterminado aunque el LM se detenga antes del límite o con error estándar grande',()=>{
+  // Referencias con mpmath: perfil SSE(P) con B y C por mínimos cuadrados lineales y error estándar de P con el jacobiano analítico
+  const Qs=[1000,1500,2000,2500,3000,3500], run=sw=>{ const h=C.linfit(Qs,sw.map((s,i)=>s/Qs[i])); return C.rorabaugh(Qs,sw,h.a,h.b); };
+  // sw = 3e-3·Q + 1e-12·Q³ + ruido de 3 cm: el perfil crece en todo (1, 4] y el óptimo está en el límite P = 1
+  // (SSE(1,001) = 9,468·10⁻⁴), pero el LM se detenía en P = 1,058 (SSE 9,830·10⁻⁴) y lo mostraba como ajustado
+  let r=run([2.95,4.4574,5.9971,7.518,9.0121,10.5459]);
+  assert.equal(r.ok,false); assert.ok(Number.isNaN(r.P)&&Number.isNaN(r.C),`antes P = 1,058: ${r.P}`);
+  // sw = 3e-3·Q + 2e-8·Q² + ruido de 2 cm: óptimo interior P = 3,224, pero con error estándar 1,26 (el P verdadero es 2)
+  r=run([2.9943,4.5364,6.0466,7.6191,9.1534,10.7861]);
+  assert.equal(r.ok,false,`antes P = 3,22 como ajustado: ${r.P}`);
+  // ejemplo 12: P = 2,2566 con error estándar 0,149 sigue determinado
+  const e=C.stepTest(exData,exSteps(ex.Qs),ex.dt,ex.tfit), q=C.rorabaugh(ex.Qs,e.steps.map(o=>o.sw),e.B,e.C);
+  assert.equal(q.ok,true); near(q.P,2.2565869,1e-4,'P del ejemplo 12');
+  // 3 escalones: el ajuste es exacto y no hay error estándar; con datos exactos P queda determinado...
+  const Q3=[1000,2000,3500], run3=sw=>{ const h=C.linfit(Q3,sw.map((s,i)=>s/Q3[i])); return C.rorabaugh(Q3,sw,h.a,h.b); };
+  const t=run3(Q3.map(Q=>3e-3*Q+1e-9*Q**2.5)); assert.equal(t.ok,true); near(t.P,2.5,1e-6,'P con 3 escalones');
+  // ...y sin solución exacta en [1, 4] solo el perfil detecta el óptimo en el límite: crece en todo (1, 4], SSE(1,001) = 7,28·10⁻⁶
+  // contra 1,77·10⁻⁵ en P = 1,108, donde se detenía el LM (sw = 3e-3·Q + 2e-8·Q² + ruido de 2 cm)
+  assert.equal(run3([3.004,6.0835,10.7411]).ok,false,'antes P = 1,108 como ajustado');
+});
+
 test('escalonado en la interfaz: t = Δt en los resultados, C ≤ 0 y Rorabaugh indeterminado',()=>{
   const {A,run}=loadApp(), ds=A.st().ds.step, txt0=ds.txt;
   let r=run('__A.K.step.res()');
