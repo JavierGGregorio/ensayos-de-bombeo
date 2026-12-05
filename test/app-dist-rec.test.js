@@ -24,6 +24,41 @@ const cnum=(r,lab)=>A.num(cell(r,lab).split(' ')[0]);
 const THEIS30=[[1,1.147407252],[1.5,1.086277285],[2,1.042233249],[3,0.9795076792],[4,0.934683273],[5,0.8997909699],[7,0.8470459386],[10,0.7910492324],[15,0.727408146],[20,0.6823396473],[30,0.6190658647],[40,0.5744446766],[60,0.5121350332],[80,0.4684999137],[100,0.4350916865],[150,0.3756793229],[200,0.3348380781],[300,0.2797433283],[400,0.2428592271],[600,0.1947577764],[800,0.1638607326],[1000,0.1419598108]];
 const WELL01=[[1,1.157548524],[1.5,1.093072],[2,1.04734119],[3,0.9829197658],[4,0.9372440078],[5,0.9018397942],[7,0.8485087125],[10,0.7920717642],[15,0.7280878579],[20,0.6828478225],[30,0.6194024343],[40,0.5746954321],[60,0.5122999969],[80,0.4686220168],[100,0.4351881043],[150,0.3757415835],[200,0.3348833511],[300,0.2797717765],[400,0.2428794039],[600,0.194769909],[800,0.1638690197],[1000,0.1419658971]];
 
+test('De Glee: tocar un punto, excluirlo en Hantush-Jacob o cambiar el criterio rehace el ajuste automático; Incluir todos vuelve al original',()=>{
+  // referencias: scipy (k0 + least_squares) sobre el ejemplo 4, Q = 761 m³/d; antes quedaba T = 1935, L = 845 como ajuste automático
+  const ref={all:[1935.3684,844.8162],no400:[1958.6832,880.9201],log:[1901.6172,805.9596]};
+  const chk=(lab,[T,L])=>{ const m=A.DS().m.deglee; near(761/(2*Math.PI*m.A),T,2e-4,lab+': T'); near(m.L,L,2e-4,lab+': L');
+    const r=A.K.deglee.res(); near(cnum(r,'Transmisividad T'),T,2e-3,lab+': T en el panel'); assert.doesNotMatch(r.calc,/Ajuste manual/,lab); };
+  setup('deglee',0); chk('6 puntos',ref.all);
+  tap(A.K.deglee.draw(800,500).geo.picks[5]); assert.deepEqual(A.DS().off,[5]); chk('sin r = 400 m',ref.no400);
+  assert.equal(cell(A.K.deglee.res(),'Puntos usados'),'5');
+  click('inc'); assert.deepEqual(A.DS().off,[]); chk('Incluir todos',ref.all);
+  // Hantush-Jacob comparte los datos: el punto que allí se excluye (como aconseja k.hjbad) también sale del ajuste de De Glee
+  A.method('hj'); A.draw(); tap(A.K.dist.draw(800,500).geo.picks[5]); assert.deepEqual(A.DS().off,[5]);
+  A.method('deglee'); A.draw(); chk('excluido en Hantush-Jacob',ref.no400);
+  // el criterio logarítmico elegido en otro método
+  click('inc'); A.method('theis'); A.draw(); A.fire('side','change',{target:{dataset:{o:'res'},value:'log',tagName:'SELECT'}});
+  A.method('deglee'); A.draw(); chk('criterio log',ref.log);
+  A.st().opt.res='s';
+});
+
+test('De Glee: si no se puede rehacer (menos de 3 puntos) el ajuste anterior queda como manual, y al incluir todos vuelve a ser automático',()=>{
+  const ds=setup('deglee',0); ds.off=[2,3,4,5]; A.draw();
+  let r=A.K.deglee.res(); assert.match(r.calc,/Ajuste manual/); assert.equal(cell(r,'Puntos usados'),'2');
+  click('inc'); r=A.K.deglee.res(); assert.doesNotMatch(r.calc,/Ajuste manual/); near(761/(2*Math.PI*ds.m.deglee.A),1935.3684,2e-4,'T');
+});
+
+test('De Glee: con L en su cota superior L y c no se dan como resultado, y un ajuste sin converger se avisa',()=>{
+  // descensos que crecen con r: L queda en 10⁶·r máx. = 2·10⁸ m (antes se mostraban L = 200000000 m y c = 5,1·10¹² d)
+  const ds=setup('deglee',0); ds.txt=tsv([[10,0.06],[30,0.15],[90,0.3],[200,0.5]]); ds.m={}; A.draw();
+  assert.deepEqual(ds.m.deglee.bnd,[false,true]); near(ds.m.deglee.L,2e8,1e-9,'L');
+  let r=A.K.deglee.res(); assert.equal(cell(r,'Factor de goteo L'),'—'); assert.equal(cell(r,'Resistencia c'),'—');
+  assert.match(r.calc,/<p class="bad">L queda en su cota superior/); assert.ok(r.calcT.some(l=>/^L queda en su cota superior/.test(l)));
+  // el ejemplo 4 queda en el interior y sin avisos; si el ajuste guardado llegó al máximo de iteraciones, se avisa
+  setup('deglee',0); r=A.K.deglee.res(); assert.doesNotMatch(r.calc,/class="bad"/); assert.equal(cell(r,'Factor de goteo L'),'845 m');
+  A.DS().m.deglee.capped=true; r=A.K.deglee.res(); assert.match(r.calc,/no convergió/); assert.ok(r.calcT.some(l=>/no convergió/.test(l)));
+});
+
 test('Thiem-Dupuit: los descensos s ≥ H₀ no se ajustan ni se dibujan, y se avisan',()=>{
   // ejemplo 7 (H₀ = 22 m, Q = 432 m³/d) con una lectura imposible s = 23 m a 5 m, que antes entraba en la recta
   const ds=setup('dupuit',0), d=A.EXAMPLES['libre.dist'][0].d; ds.txt=tsv([[5,23],...d.data]); A.draw();
