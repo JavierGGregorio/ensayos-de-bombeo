@@ -173,21 +173,27 @@ function famLabels(F,items){
   return g;
 }
 // Ejes de los datos reales sobre el ábaco (arriba y a la derecha)
+// Las décadas se cuentan con logaritmos para no desbordar con escalas extremas (L = 1,8·10³⁰⁸ en De Glee colgaba la pestaña);
+// con una escala no finita no hay eje, y nunca se recorren más de 400 décadas
 function dataAxes(F,sx,sy,xl,yl){
   let g='', ex='';
-  const kx0=Math.floor(Math.log10(10**F.x0*sx))-1, kx1=Math.ceil(Math.log10(10**F.x1*sx))+1;
-  for(let k=kx0;k<=kx1;k++){ const x=F.X(10**k/sx); if(x<F.L-1||x>F.L+F.pw+1) continue; g+=`<line class="ov" x1="${x}" x2="${x}" y1="${F.T}" y2="${F.T+F.ph}"/>`; ex+=`<text class="ovt" x="${x}" y="${F.T-9}" text-anchor="middle">${tickLog(k)}</text>`; }
-  const ky0=Math.floor(Math.log10(10**F.y0*sy))-1, ky1=Math.ceil(Math.log10(10**F.y1*sy))+1;
-  for(let k=ky0;k<=ky1;k++){ const y=F.Y(10**k/sy); if(y<F.T-1||y>F.T+F.ph+1) continue; g+=`<line class="ov" y1="${y}" y2="${y}" x1="${F.L}" x2="${F.L+F.pw}"/>`; ex+=`<text class="ovt" x="${F.L+F.pw+6}" y="${y+4}">${tickLog(k)}</text>`; }
+  const at=(k,s)=>{ const v=10**k/s; return v>0&&v<Infinity?v:10**(k-Math.log10(s)); };
+  const lx=Math.log10(sx), kx0=Math.floor(F.x0+lx)-1, kx1=Math.ceil(F.x1+lx)+1;
+  for(let k=kx0;k<=kx1&&k-kx0<400;k++){ const x=F.X(at(k,sx)); if(!(x>=F.L-1&&x<=F.L+F.pw+1)) continue; g+=`<line class="ov" x1="${x}" x2="${x}" y1="${F.T}" y2="${F.T+F.ph}"/>`; ex+=`<text class="ovt" x="${x}" y="${F.T-9}" text-anchor="middle">${tickLog(k)}</text>`; }
+  const ly=Math.log10(sy), ky0=Math.floor(F.y0+ly)-1, ky1=Math.ceil(F.y1+ly)+1;
+  for(let k=ky0;k<=ky1&&k-ky0<400;k++){ const y=F.Y(at(k,sy)); if(!(y>=F.T-1&&y<=F.T+F.ph+1)) continue; g+=`<line class="ov" y1="${y}" y2="${y}" x1="${F.L}" x2="${F.L+F.pw}"/>`; ex+=`<text class="ovt" x="${F.L+F.pw+6}" y="${y+4}">${tickLog(k)}</text>`; }
   ex+=`<text class="ovt ttl" x="${F.L+F.pw+F.R-4}" y="${F.T-9}" text-anchor="end">${esc(xl)}</text><text class="ovt ttl" transform="translate(${F.L+F.pw+F.R-6} ${F.T+F.ph/2}) rotate(-90)" text-anchor="middle">${esc(yl)}</text>`;
   return {g,ex};
 }
 
 /* ---------- Gráficos ---------- */
 let clipN=0;
-const nice=x=>{ const e=Math.floor(Math.log10(x)), f=x/10**e; return (f<=1?1:f<=2?2:f<=2.5?2.5:f<=5?5:10)*10**e; };
-function linR(lo,hi,n){ if(!(hi>lo)) hi=lo+1; const s=nice((hi-lo)/n); return [Math.floor(lo/s+1e-9)*s,Math.ceil(hi/s-1e-9)*s,s]; }
-function logR(vals,pad=1.3,min=2){ const v=vals.filter(x=>x>0&&isFinite(x)); if(!v.length) return [0,2]; let a=Math.floor(Math.log10(Math.min(...v)/pad)), b=Math.ceil(Math.log10(Math.max(...v)*pad)); while(b-a<min) a--; return [a,b]; }
+// Paso redondo (1, 2, 2,5 o 5 por una potencia de 10); 1 si x no es un número positivo finito
+const nice=x=>{ if(!(x>0&&x<Infinity)) return 1; const e=Math.max(-323,Math.floor(Math.log10(x))), f=x/10**e; return (f<=1?1:f<=2?2:f<=2.5?2.5:f<=5?5:10)*10**e; };
+// Rango lineal [a, b, paso]; con datos no finitos o que desbordan devuelve un rango válido (con NaN, frame no terminaba)
+function linR(lo,hi,n){ if(!isFinite(lo)) lo=0; if(!(hi>lo&&hi<Infinity)) hi=lo+Math.max(1,Math.abs(lo)*1e-9); const s=nice((hi-lo)/n), a=Math.floor(lo/s+1e-9)*s, b=Math.ceil(hi/s-1e-9)*s; return b>a&&isFinite(a)&&isFinite(b)?[a,b,s]:[0,1,nice(1/n)]; }
+// Rango logarítmico en décadas enteras; siempre finito (sin desbordar con valores extremos) y sin límite de cantidad de valores
+function logR(vals,pad=1.3,min=2){ let lo=Infinity, hi=0; for(const x of vals) if(x>0&&isFinite(x)){ if(x<lo) lo=x; if(x>hi) hi=x; } if(!(hi>0)) return [0,2]; const la=Math.log10(lo/pad), lb=Math.log10(hi*pad); let a=Math.floor(isFinite(la)?la:Math.log10(lo)-Math.log10(pad)), b=Math.ceil(isFinite(lb)?lb:Math.log10(hi)+Math.log10(pad)); while(b-a<min) a--; return [a,b]; }
 // Decimales que necesita el paso de las marcas (2,5 → 1; 0,25 → 2; 50 → 0)
 const stepDec=s=>{ for(let d=0;d<9;d++){ const x=s*10**d; if(Math.abs(x-Math.round(x))<1e-6*Math.max(1,x)) return d; } return 9; };
 const tickLin=(v,s)=>fmt(v,stepDec(s));
@@ -195,7 +201,10 @@ function frame(W,H,o){
   const sm=W<520, L=sm?46:60, R=o.right?(sm?40:54):16, T=o.top===2?46:o.top?30:14, B=42;
   const pw=Math.max(20,W-L-R), ph=Math.max(20,H-T-B);
   const fx=o.xlog?Math.log10:v=>v, fy=o.ylog?Math.log10:v=>v;
-  const [x0,x1]=o.x, [y0,y1]=o.y;
+  // Un rango no finito o vacío (datos imposibles), o en escala logarítmica fuera de ±400 décadas, pasa a [0, 1]; un paso inválido se
+  // recalcula y cada bucle de marcas tiene un tope: el gráfico siempre termina
+  const rg=(r,lg)=>isFinite(r[0])&&isFinite(r[1])&&r[1]>r[0]&&(!lg||r[0]>-400&&r[1]<400)?r:[0,1], stp=(s,a,b)=>s>0&&(b-a)/s<=50?s:nice((b-a)/5);
+  const [x0,x1]=rg(o.x,o.xlog), [y0,y1]=rg(o.y,o.ylog);
   const X=v=>L+(fx(v)-x0)/(x1-x0)*pw;
   const Y=o.inv?v=>T+(fy(v)-y0)/(y1-y0)*ph:v=>T+(y1-fy(v))/(y1-y0)*ph;
   const ix=px=>{ const q=x0+(px-L)/pw*(x1-x0); return o.xlog?10**q:q; };
@@ -206,9 +215,9 @@ function frame(W,H,o){
     if(span<0.999){
       // Rango ampliado de menos de un ciclo: marcas lineales dentro del eje logarítmico
       const a=10**x0, b=10**x1, s=nice((b-a)/(sm?3:5)), h=s/2;
-      for(let i=Math.ceil(a/h-1e-9);;i++){ const v=i*h; if(v>b*(1+1e-9)) break; if(!(v>0)) continue; const maj=i%2===0; g+=`<line class="${maj?'gM':'gm'}" x1="${X(v)}" x2="${X(v)}" y1="${T}" y2="${T+ph}"/>`; if(maj) g+=`<text x="${X(v)}" y="${T+ph+17}" text-anchor="middle">${tickLin(v,s)}</text>`; }
+      for(let i=Math.ceil(a/h-1e-9),n=0;n<200;i++,n++){ const v=i*h; if(!(v<=b*(1+1e-9))) break; if(!(v>0)) continue; const maj=i%2===0; g+=`<line class="${maj?'gM':'gm'}" x1="${X(v)}" x2="${X(v)}" y1="${T}" y2="${T+ph}"/>`; if(maj) g+=`<text x="${X(v)}" y="${T+ph+17}" text-anchor="middle">${tickLin(v,s)}</text>`; }
     }else{
-      const every=span>(sm?4:8)?2:1, kA=Math.floor(x0+1e-9), kB=Math.ceil(x1-1e-9), mid=span<1.6;
+      const every=span>(sm?4:8)?2:1, kA=Math.floor(x0+1e-9), kB=Math.min(Math.ceil(x1-1e-9),kA+400), mid=span<1.6;
       for(let k=kA;k<=kB;k++) for(let m=1;m<10;m++){
         const lv=k+Math.log10(m); if(lv<x0-1e-9||lv>x1+1e-9) continue;
         const x=X(m*10**k); g+=`<line class="${m===1?'gM':'gm'}" x1="${x}" x2="${x}" y1="${T}" y2="${T+ph}"/>`;
@@ -217,17 +226,17 @@ function frame(W,H,o){
       }
     }
   }else{
-    const s=o.xs, h=s/2;
-    for(let i=Math.ceil(x0/h-1e-9);;i++){ const v=(i*h)||0; if(v>x1+1e-9) break; const maj=i%2===0; g+=`<line class="${maj?'gM':'gm'}" x1="${X(v)}" x2="${X(v)}" y1="${T}" y2="${T+ph}"/>`; if(maj&&(!sm||i%4===0)) g+=`<text x="${X(v)}" y="${T+ph+17}" text-anchor="middle">${tickLin(v,s)}</text>`; }
+    const s=stp(o.xs,x0,x1), h=s/2;
+    for(let i=Math.ceil(x0/h-1e-9),n=0;n<200;i++,n++){ const v=(i*h)||0; if(!(v<=x1+1e-9)) break; const maj=i%2===0; g+=`<line class="${maj?'gM':'gm'}" x1="${X(v)}" x2="${X(v)}" y1="${T}" y2="${T+ph}"/>`; if(maj&&(!sm||i%4===0)) g+=`<text x="${X(v)}" y="${T+ph+17}" text-anchor="middle">${tickLin(v,s)}</text>`; }
   }
   if(o.ylog){
-    for(let k=y0;k<=y1;k++){
+    for(let k=y0;k<=Math.min(y1,y0+400);k++){
       for(let m=1;m<10;m++){ if(k===y1&&m>1) break; const y=Y(m*10**k); g+=`<line class="${m===1?'gM':'gm'}" y1="${y}" y2="${y}" x1="${L}" x2="${L+pw}"/>`; }
       g+=`<text x="${L-7}" y="${Y(10**k)+4}" text-anchor="end">${tickLog(k)}</text>`;
     }
   }else{
-    const s=o.ys, h=s/2;
-    for(let i=Math.ceil(y0/h-1e-9);;i++){ const v=(i*h)||0; if(v>y1+1e-9) break; const maj=i%2===0; g+=`<line class="${maj?'gM':'gm'}" y1="${Y(v)}" y2="${Y(v)}" x1="${L}" x2="${L+pw}"/>`; if(maj) g+=`<text x="${L-7}" y="${Y(v)+4}" text-anchor="end">${tickLin(v,s)}</text>`; }
+    const s=stp(o.ys,y0,y1), h=s/2;
+    for(let i=Math.ceil(y0/h-1e-9),n=0;n<200;i++,n++){ const v=(i*h)||0; if(!(v<=y1+1e-9)) break; const maj=i%2===0; g+=`<line class="${maj?'gM':'gm'}" y1="${Y(v)}" y2="${Y(v)}" x1="${L}" x2="${L+pw}"/>`; if(maj) g+=`<text x="${L-7}" y="${Y(v)+4}" text-anchor="end">${tickLin(v,s)}</text>`; }
   }
   g+=`<rect class="ax" x="${L}" y="${T}" width="${pw}" height="${ph}"/>`;
   g+=`<text x="${L+pw/2}" y="${H-6}" text-anchor="middle">${esc(o.xl)}</text>`;
