@@ -327,7 +327,7 @@ function semilog(pts,origin){
 const corrLibre=(s,D)=>D>0?s-s*s/(2*D):s;
 
 // Ensayo escalonado: Hantush-Bierschenk
-// data: [{t (desde el inicio del ensayo), s}], steps: [{t0, Q}], dur, dt, tfit (tiempos en la misma unidad)
+// data: [{t (desde el inicio del ensayo), s}], steps: [{t0, Q}], dt, tfit (tiempos en la misma unidad; dt y tfit desde el inicio de cada escalón)
 function interpLog(pts,t){
   if(!pts.length) return NaN;
   if(t<=pts[0].t) return pts[0].s;
@@ -336,27 +336,42 @@ function interpLog(pts,t){
   }
   return pts[pts.length-1].s;
 }
+// Si un incremento no se puede calcular, ok = false y bad = {n, why} indica el escalón:
+// 'line' sin 2 lecturas desde tfit para extrapolarlo, 'none' sin lecturas, 'dt' sus lecturas no abarcan dt
 function stepTest(data,steps,dt,tfit){
-  const out=[]; let cum=0;
+  const out=[]; let cum=0, bad=null;
+  // Cada escalón se extrapola con la curva de superposición de Jacob (Hantush 1964; H_n de Eden-Hazel):
+  // s = a_n + b_n·X_n(t), X_n = Σ_{i≤n} (ΔQ_i/Q_n)·log10(t − t_i); en el primer escalón X_1 = log10 t (recta semilogarítmica)
+  const X=(n,t)=>steps.slice(0,n+1).reduce((a,s,i)=>a+(s.Q-(i?steps[i-1].Q:0))*Math.log10(t-s.t0),0)/steps[n].Q;
   steps.forEach((st,n)=>{
-    const t0=st.t0, t1=n+1<steps.length?steps[n+1].t0:Infinity;
-    const own=data.filter(p=>p.t>t0&&p.t<=t1).map(p=>({t:p.t-t0,s:p.s,ta:p.t})).sort((a,b)=>a.t-b.t);
-    const late=own.filter(p=>p.t>=tfit);
-    const line=late.length>=2?linfit(late.map(p=>Math.log10(p.ta)),late.map(p=>p.s)):null;
-    const sObs=interpLog(own,dt);
-    let ds=sObs, sPrev=0;
-    if(n>0&&out[n-1].line){ sPrev=out[n-1].line.a+out[n-1].line.b*Math.log10(t0+dt); ds=sObs-sPrev; }
+    // tolerancia e para tiempos en h o d: 3,6 − 2,4 = 1,1999… cuenta como Δt = 1,2 y la lectura en t1 queda en su escalón
+    const t0=st.t0, t1=n+1<steps.length?steps[n+1].t0:Infinity, e=1e-9*Math.abs(dt)||0;
+    const own=data.filter(p=>p.t>t0+e&&p.t<=t1+e).map(p=>({t:p.t-t0,s:p.s,ta:p.t})).sort((a,b)=>a.t-b.t);
+    const late=own.filter(p=>p.t>=tfit-e);
+    const lf=late.length>=2?linfit(late.map(p=>X(n,p.ta)),late.map(p=>p.s)):null, line=lf&&isFinite(lf.a)&&isFinite(lf.b)?lf:null;
+    if(line) line.at=t=>line.a+line.b*X(n,t);
+    // dt tiene que caer dentro de las lecturas del escalón (no se extrapola)
+    const sObs=own.length&&dt>=own[0].t-e&&dt<=own[own.length-1].t+e?interpLog(own,dt):NaN;
+    // sin la curva del escalón anterior no hay incremento: nunca se suma el descenso total
+    const sPrev=n?(out[n-1].line?out[n-1].line.at(t0+dt):NaN):0, ds=sObs-sPrev;
+    if(!bad&&!isFinite(ds)) bad=n&&!out[n-1].line?{n,why:'line'}:{n:n+1,why:own.length?'dt':'none'};
     cum+=ds;
     out.push({n:n+1,Q:st.Q,t0,line,sObs,sPrev,ds,sw:cum,swQ:cum/st.Q,pts:own});
   });
-  const fit=linfit(out.map(o=>o.Q),out.map(o=>o.swQ));
-  return {steps:out,B:fit?fit.a:NaN,C:fit?fit.b:NaN,r2:fit?fit.r2:NaN};
+  const fit=bad?null:linfit(out.map(o=>o.Q),out.map(o=>o.swQ)), ok=!!fit&&isFinite(fit.a)&&isFinite(fit.b);
+  return {steps:out,ok,bad,B:ok?fit.a:NaN,C:ok?fit.b:NaN,r2:ok?fit.r2:NaN};
 }
-// Rorabaugh: s = B·Q + C·Q^P
+// Rorabaugh: s = B·Q + C·Q^P. P y C quedan indeterminados (ok = false, NaN) si C0 ≤ 0 (el ajuste no se mueve
+// del inicio), si P o ln C terminan en un límite, si C·Qᴾ no llega al 0,1 % del mayor descenso, si con P en un
+// límite (1 o 4) el ajuste es igual o mejor (el LM se detiene antes del límite en un valle plano) o si el error
+// estándar de P llega a 0,5 (con 3 escalones el ajuste es exacto y no hay error estándar)
 function rorabaugh(Qs,ss,B0,C0){
   const res=p=>Qs.map((Q,i)=>ss[i]-(p[0]*Q+Math.exp(p[1])*Q**p[2]));
   const r=lm(res,[B0,Math.log(Math.max(C0,1e-30)),2],{lo:[-Infinity,-200,1],hi:[Infinity,50,4]});
-  return {B:r.p[0],C:Math.exp(r.p[1]),P:r.p[2],rms:r.rms};
+  // suma de cuadrados con P fijo y B, C por mínimos cuadrados lineales (Infinity si C ≤ 0)
+  const sP=P=>{ const X=Qs.map(Q=>Q**P); let a=0,b=0,c=0,d=0,e=0; Qs.forEach((Q,i)=>{ a+=Q*Q; b+=Q*X[i]; c+=X[i]*X[i]; d+=Q*ss[i]; e+=X[i]*ss[i]; }); const D=a*c-b*b, B=(d*c-e*b)/D, C=(a*e-b*d)/D; return C>0?Qs.reduce((s,Q,i)=>s+(ss[i]-B*Q-C*X[i])**2,0):Infinity; };
+  const C=Math.exp(r.p[1]), P=r.p[2], ok=C0>0&&P>1.001&&P<3.999&&r.p[1]>-199.9&&r.p[1]<49.9&&C*Math.max(...Qs)**P>=1e-3*Math.max(...ss)&&(Qs.length<4||r.se[2]<0.5)&&sP(1.001)>=r.sse&&sP(3.999)>=r.sse;
+  return {B:r.p[0],C:ok?C:NaN,P:ok?P:NaN,rms:r.rms,ok};
 }
 
 // Superposición con pozos imagen (solución de Theis exacta)
