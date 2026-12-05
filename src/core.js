@@ -387,9 +387,11 @@ function superpose(T,S,t,wells,bnd,x,y,rw){
   for(const w of all){ const r=Math.max(Math.hypot(x-w.x,y-w.y),rw||0.05); s+=sTheis(w.Q,T,S,r,t); }
   return s;
 }
-// Inversa de W: u tal que W(u) = w (bisección en ln u; 60 pasos llegan a la precisión de la máquina)
+// Inversa de W: u tal que W(u) = w (bisección en ln u; 60 pasos llegan a la precisión de la máquina). Para w > 40, u < 2,4e-18 y
+// W(u) = −γ − ln u + u − …, así que u = e^{−γ−w} es exacta en doble precisión (la bisección se quedaba en e^{−50} desde w ≈ 49,4)
 function Winv(w){
-  if(!(w>0)) return NaN;
+  if(!(w>0&&w<Infinity)) return NaN;
+  if(w>40) return Math.exp(-EULER-w);
   let a=-50, b=Math.log(700);
   for(let k=0;k<60;k++){ const m=(a+b)/2; W(Math.exp(m))>w?a=m:b=m; }
   return Math.exp((a+b)/2);
