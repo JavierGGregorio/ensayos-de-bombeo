@@ -107,3 +107,22 @@ test('escalonado: con B ≤ 0 un aviso explica por qué no hay eficiencia; las l
   // ejemplo 12 (B > 0): sin el aviso
   A.example(0); assert.ok(!k.res().calcT.some(t=>t.startsWith('B ≤ 0')));
 });
+
+/* ---------- Simulador ---------- */
+
+test('simulador: los puntos de control de los CSV de los ejemplos 13 y 14 se pegan (antes no se leía ninguno)',()=>{
+  const fs=require('fs'), path=require('path'), ex=f=>fs.readFileSync(path.join(__dirname,'..','examples',f),'utf8');
+  // descensos de referencia con E1 de mpmath (superposición de Theis, con el pozo imagen de recarga en el ejemplo 14)
+  for(const [e,n,ref] of [[0,'13',{a:1.0648212231,b1:1.0428891875,b2:1.0428891875,b3:1.0428891875,b4:1.0428891875}],[1,'14',{rw:0.659601505768,P10:0.254423529427}]]){
+    const k=A.method('sim'), ds=A.example(e), tab=k.res();
+    ds.pts=ex(`${n}_superposicion_${e+1}_puntos.csv`); ds.wells=ex(`${n}_superposicion_${e+1}_pozos.csv`);
+    const d=A.simData(ds); assert.deepEqual(d.pts.map(p=>p.name),Object.keys(ref),`ejemplo ${n}: puntos leídos`);
+    for(const p of d.pts) near(d.sAt(p.x,p.y),ref[p.name],1e-9,`ejemplo ${n}, ${p.name}`);
+    assert.deepEqual(k.res(),tab,`ejemplo ${n}: los mismos resultados que con tabuladores`);
+  }
+  // separadores: CSV con o sin espacios (sin la coma en el nombre) y con una coma final, punto y coma, tabuladores y nombre con espacio
+  const ds=A.example(0);
+  for(const [l,p] of [['a, 40, 40',{name:'a',x:40,y:40}],['a,40,40,',{name:'a',x:40,y:40}],['b1;40;0',{name:'b1',x:40,y:0}],['Pozo 1\t40,5\t30',{name:'Pozo 1',x:40.5,y:30}]]){
+    ds.pts=l; assert.deepEqual(A.simData(ds).pts,[p],l);
+  }
+});
