@@ -318,12 +318,14 @@ K.type={
     g+=`<path class="cf2" d="${pathOf(thA.filter(q=>q.w>0.005&&q.lx<=R.x[1]).map(q=>[F.X(10**q.lx),F.Y(q.w)]))}"/>`;
     g+=`<path class="cf2" d="${pathOf(thB.filter(q=>q.w>0.005&&q.lx+OFF<=R.x[1]+0.1).map(q=>[F.X(10**(q.lx+OFF)),F.Y(q.w)]))}"/>`;
     FAMA.boulton.forEach((v,i)=>{ const c=comp(v); g+=`<path class="cf2" d="${pathOf(c.pts)}"/>`; labs.push({x:F.X(10**c.xs),y:F.Y(c.pl),text:(i===0?'r/B = ':'')+fmt(v,1),anchor:'middle'}); });
-    const sel=comp(m.sh[0]); g+=`<path class="cv" d="${pathOf(sel.pts)}"/>`;
     // datos: los tempranos sobre las curvas A (S) y los tardíos sobre las curvas B (Sy)
     const P=tpts(ds,o,false).filter(p=>p.s>0), A=m.A, BA=m.B, BB=m.B*m.sh[1];
     const mc=curve('boulton',m.sh), pl=2*Core.K0(m.sh[0]);
     const cand=mc.filter(q=>q.w>=0.5*pl&&q.dw>0); const qmin=cand.length?cand.reduce((a,b)=>b.dw<a.dw?b:a):null;
-    const tsplit=qmin?10**qmin.lx*BA:Infinity;
+    const tsplit=qmin?10**qmin.lx*BA:Infinity, ls=qmin?qmin.lx:Infinity;
+    // curva resaltada: el modelo ajustado, con su Sy/S, partido y desplazado como los datos (las finas son el límite Sy/S → ∞)
+    const mpath=(c,x)=>pathOf(clip(c.filter(q=>q.w>0.005).map(q=>[F.X(x(q.lx)),F.Y(q.w)])));
+    g+=`<path class="cv" d="${mpath(mc.filter(q=>q.lx<=ls),lx=>10**lx)}"/><path class="cv" d="${mpath(mc.filter(q=>q.lx>=ls),lx=>10**(OFF+lx)/m.sh[1])}"/>`;
     const picks=[];
     for(const p of P){
       const isA=p.td<=tsplit, x=isA?p.td/BA:10**OFF*p.td/BB, y=p.s/A, use=p.on&&inR(p.t,m.rg);
@@ -335,6 +337,7 @@ K.type={
     const T=Q/(4*PI*A), S=4*T*BA/(r*r);
     g+=`<text x="${F.L+10}" y="${F.T+20}" class="ttl">${esc(F.sm?tr('ab.boulton').split(' · ')[0]:tr('ab.boulton'))}</text><text x="${F.L+10}" y="${F.T+38}">${esc(o.name)} · r = ${cl(r)} m · T = ${sig(T,3)} m²/d · S = ${sci(S,3)} · Sy = ${sig(S*m.sh[1],3)}</text>`;
     g+=`<circle class="pt" cx="${F.L+14}" cy="${F.T+52}" r="3.6"/><text x="${F.L+22}" y="${F.T+56}">uA = r²S/(4Tt)</text><circle class="pB" cx="${F.L+14}" cy="${F.T+70}" r="3.4"/><text x="${F.L+22}" y="${F.T+74}">uB = r²Sy/(4Tt)</text>`;
+    g+=`<line class="cv" x1="${F.L+8}" y1="${F.T+88}" x2="${F.L+21}" y2="${F.T+88}"/><text x="${F.L+27}" y="${F.T+92}">r/B = ${sig(m.sh[0],2)} · Sy/S = ${sig(m.sh[1],2)}</text>`;
     return {svg:g,geo:{F,handles:[],drag:null,picks}};
   },
   drawData(W,H){
@@ -377,7 +380,7 @@ K.type={
     const cells=[[tr('r.T'),`${sig(T,3)} <small>m²/d</small>`],[tr('r.S'),sci(S,3)]];
     const lines=[[tr('r.T'),sig(T,3)+' m²/d'],[tr('r.S'),sci(S,3)]];
     let extra='';
-    if(type==='walton'){ const L=r/m.sh[0], c=L*L/T; cells.push([tr('r.L'),`${sig(L,3)} <small>m</small>`],[tr('r.c'),`${sig(c,3)} <small>d</small>`]); lines.push(['r/L',sig(m.sh[0],3)],[tr('r.L'),sig(L,3)+' m'],[tr('r.c'),sig(c,3)+' d']); extra+=`<p>${esc(tr('k.walton',sig(m.sh[0],3),sig(L,3),sig(c,3)))}</p>`; if(Dp>0){ lines.push([tr('r.Kp'),sci(Dp/c,3)+' m/d']); extra+=`<p>${esc(tr('k.kp',sig(Dp,3),sci(Dp/c,3)))}</p>`; } }
+    if(type==='walton'){ const L=r/m.sh[0], c=L*L/T; cells.push([tr('r.L'),`${sig(L,3)} <small>m</small>`],[tr('r.c'),`${sig(c,3)} <small>d</small>`]); lines.push(['r/L',sig(m.sh[0],3)],[tr('r.L'),sig(L,3)+' m'],[tr('r.c'),sig(c,3)+' d']); extra+=`<p>${esc(tr('k.walton',sig(m.sh[0],3),sig(L,3),sig(c,3)))}</p>`; if(Dp>0){ cells.push([tr('r.Kp'),`${sci(Dp/c,3)} <small>m/d</small>`]); lines.push([tr('r.Kp'),sci(Dp/c,3)+' m/d']); extra+=`<p>${esc(tr('k.kp',sig(Dp,3),sci(Dp/c,3)))}</p>`; } }
     if(type==='boulton'&&st.opt.view==='abaco') extra+=`<p class="note">${esc(tr('k.bsplit'))}</p>`;
     if(type==='boulton'){ const Sy=S*m.sh[1], B=r/m.sh[0], al=T/(B*B*Sy); cells.push([tr('r.Sy'),sig(Sy,3)],[tr('r.B'),`${sig(B,3)} <small>m</small>`]); lines.push([tr('r.Sy'),sig(Sy,3)],['r/B',sig(m.sh[0],3)],[tr('r.B'),sig(B,3)+' m'],['1/α',sig(1/al,3)+' d']); extra+=`<p>${esc(tr('k.boulton',sig(m.sh[0],3),sig(m.sh[1],3),sig(Sy,3),sig(B,3),sig(1/al,3)))}</p>`; }
     if(D>0){ cells.push([tr('r.K'),`${sig(T/D,3)} <small>m/d</small>`]); lines.push([tr('r.K'),sig(T/D,3)+' m/d']); }
@@ -603,9 +606,11 @@ K.dist={
       if(v==='thiem'){
         cells.push([tr('r.R'),`${sig(f.r0,3)} <small>m</small>`]); lines.push([tr('r.R'),sig(f.r0,3)+' m']);
         h=h.replace('</h2>','</h2>'+`<p>${esc(tr('k.thiemfit',sig(ds_,4),sig(f.r0,3)))}</p>`);
-        const P=f.P.slice().sort((a,b)=>a.r-b.r), rows=[]; let sum=0;
-        for(let i=0;i<P.length;i++) for(let k=i+1;k<P.length;k++){ const a=P[i],b=P[k]; if(a.s===b.s) continue; const Tp=Q*Math.log(b.r/a.r)/(2*PI*(a.s-b.s)); rows.push([a,b,Tp]); sum+=Tp; }
+        const P=f.P.slice().sort((a,b)=>a.r-b.r), rows=[]; let sum=0, eq=0;
+        // los pares a la misma distancia no dan T (ln(r₂/r₁) = 0): se omiten y se avisa
+        for(let i=0;i<P.length;i++) for(let k=i+1;k<P.length;k++){ const a=P[i],b=P[k]; if(a.r===b.r){ eq++; continue; } if(a.s===b.s) continue; const Tp=Q*Math.log(b.r/a.r)/(2*PI*(a.s-b.s)); rows.push([a,b,Tp]); sum+=Tp; }
         if(rows.length){ h+=`<p>${esc(tr('k.pairs'))}</p><div class="scroll"><table><thead><tr><th>r₁ (m)</th><th>r₂ (m)</th><th>s₁ (m)</th><th>s₂ (m)</th><th>T (m²/d)</th></tr></thead><tbody>${rows.map(([a,b,Tp])=>`<tr><td>${sig(a.r,3)}</td><td>${sig(b.r,3)}</td><td>${fmt(a.s,3)}</td><td>${fmt(b.s,3)}</td><td>${sig(Tp,3)}</td></tr>`).join('')}<tr><td>${esc(tr('k.mean'))}</td><td></td><td></td><td></td><td><b>${sig(sum/rows.length,3)}</b></td></tr></tbody></table></div>`; lines.push([tr('k.pairs')+' · '+tr('k.mean'),sig(sum/rows.length,3)+' m²/d']); }
+        if(eq) h+=`<p class="note">${esc(tr('k.pairsr',eq))}</p>`;
       }
       if(v==='jdist'){
         const t=num(ds.t)/tf(ds);
@@ -618,11 +623,12 @@ K.dist={
         h=h.replace('</h2>','</h2>'+`<p>${esc(tr('k.hjfit',sig(ds_,4),sig(f.r0,3)).split(';')[0])}; r₀ = ${sig(f.r0,3)} m.</p>`);
       }
       if(v==='hj'){
-        const L=f.r0/1.123, c=L*L/T, mx=Math.max(...f.P.map(p=>p.r))/L, ok=mx<0.16;
+        // r/L ≤ 0,05 (Kruseman y de Ridder); hasta 0,16 el descenso tiene error < 1 %, pero L y c, de la recta prolongada hasta s = 0, quedan sobrestimados
+        const L=f.r0/1.123, c=L*L/T, mx=Math.max(...f.P.map(p=>p.r))/L, lv=mx<=0.05?0:mx<0.16?1:2;
         cells.push([tr('r.L'),`${sig(L,3)} <small>m</small>`],[tr('r.c'),`${sig(c,3)} <small>d</small>`]); lines.push([tr('r.L'),sig(L,3)+' m'],[tr('r.c'),sig(c,3)+' d']);
         h=h.replace('</h2>','</h2>'+`<p>${esc(tr('k.hjfit',sig(ds_,4),sig(f.r0,3)))}</p>`);
         h+=`<p class="eq">L = r₀/1${dec}123 = <b>${sig(L,3)} m</b> · c = L²/T = <b>${sig(c,3)} d</b></p>`;
-        h+=`<p class="${ok?'ok':'bad'}">${esc(tr('k.hjok',sig(mx,2),tr(ok?'k.hjgood':'k.hjbad')))}</p>`;
+        h+=`<p class="${lv?'bad':'ok'}">${esc(tr('k.hjok',sig(mx,2),tr(['k.hjgood','k.hjwarn','k.hjbad'][lv])))}</p>`;
         calcT.push(`L = r0/1.123 = ${sig(L,3)} m; c = L²/T = ${sig(c,3)} d`);
         if(Dp>0){ cells.push([tr('r.Kp'),`${sci(Dp/c,3)} <small>m/d</small>`]); lines.push([tr('r.Kp'),sci(Dp/c,3)+' m/d']); h+=`<p>${esc(tr('k.kp',sig(Dp,3),sci(Dp/c,3)))}</p>`; }
       }
@@ -631,7 +637,7 @@ K.dist={
       const bl=f.b/LN10, Kc=-Q/(PI*bl), R=f.r0, T0=Kc*D;
       cells.push([tr('r.K'),`${sig(Kc,3)} <small>m/d</small>`],[tr('r.T0'),`${sig(T0,3)} <small>m²/d</small>`],[tr('r.R'),`${sig(R,3)} <small>m</small>`]);
       lines.push([tr('r.K'),sig(Kc,3)+' m/d'],[tr('r.T0'),sig(T0,3)+' m²/d'],[tr('r.R'),sig(R,3)+' m']);
-      h=`<h2>${esc(tr('k.t.dupuit'))} · ${esc(tr('reg.p'))}</h2><p>${esc(tr('k.dup',sig(bl,4),sig(R,3)))}</p>`;
+      h=`<h2>${esc(tr('k.t.dupuit'))} · ${esc(tr('reg.p'))}</h2><p>${esc(tr('k.dup',sig(bl,4),sig(R,3),sig(-f.b,4)))}</p>`;
       h+=`<p class="eq">K = −Q / (π·pendiente) = ${fmt(Q,1)} m³/d / (π · ${sig(-bl,4)} m²) = <b>${sig(Kc,3)} m/d</b> · T₀ = K·H₀ = <b>${sig(T0,3)} m²/d</b></p>`.replace('pendiente',st.lang==='en'?'slope':st.lang==='pt'?'inclinação':'pendiente');
       calcT.push(`K = -Q/(pi·b) = ${sig(Kc,3)} m/d; T0 = K·H0 = ${sig(T0,3)} m²/d; R = ${sig(R,3)} m`);
       const lt=Core.linfit(f.P.map(p=>Math.log10(p.r)),f.P.map(p=>p.s));
@@ -641,7 +647,7 @@ K.dist={
       if(rw>0&&isFinite(Tt)){
         const swT=Q/(2*PI*Tt)*Math.log(Rt/rw), hw=Math.sqrt(Math.max(0,D*D-Q/(PI*Kc)*Math.log(R/rw))), swD=D-hw;
         h+=`<p>${esc(tr('k.pred',sig(rw,3),fmt(swT,2),fmt(swD,2),`${sig(Q/24/swT,3)} / ${sig(Q/24/swD,3)}`))}</p>`;
-        lines.push([tr('r.sw')+' (rw)',`${fmt(swT,2)} m (Thiem) · ${fmt(swD,2)} m (Dupuit)`]);
+        lines.push([tr('r.swr',sig(rw,3)),`${fmt(swT,2)} m (Thiem) · ${fmt(swD,2)} m (Dupuit)`]);
       }
     }
     h=v==='dupuit'?h.replace('<p class="eq">K = ',lineP(tr('k.xlnr'),'H₀² − h²',f.a,f.b/LN10,f.r2)+'<p class="eq">K = '):h.replace('<p class="eq">T = ',lineP(tr('k.xlogr'),'s',f.a,f.b,f.r2)+'<p class="eq">T = ');
@@ -653,7 +659,7 @@ K.dist={
 
 // De Glee: s = Q/(2πT)·K0(r/L)
 K.deglee={
-  hint:()=>st.opt.view==='abaco'?tr('h.abaco'):tr('h.deglee'), fit:true, views:true,
+  hint:()=>st.opt.view==='abaco'?tr('h.abacoD'):tr('h.deglee'), fit:true, views:true,
   draw:(W,H)=>st.opt.view==='abaco'?K.deglee.drawAbaco(W,H):K.deglee.drawData(W,H),
   drawAbaco(W,H){
     const ds=DS(), Q=Qd(ds), P=distPts(ds).filter(p=>p.s>0);
@@ -1150,21 +1156,21 @@ function eqRows(mk){
       if(dv) R.push(['e.deriv','{ds|d ln t} = {Q|4πT}·exp(−u − {r^2|4L^2u})'],BD);
       break;
     case 'hj':
-      R.push(['e.sol','s = {Q|2πT}·K_0(r/L)'],['e.approx','s ≈ {2,303Q|2πT}·log {1,123L|r}'],['e.valid','r/L < 0,16'],['e.var','X = log r;;Y = s'],LIN,
+      R.push(['e.sol','s = {Q|2πT}·K_0(r/L)'],['e.approx','s ≈ {2,303Q|2πT}·log {1,123L|r}'],['e.valid','r/L ≤ 0,05'],['e.var','X = log r;;Y = s'],LIN,
         ['e.coef','b = −{2,303Q|2πT} = −Δs;;a = −b·log(1,123L)'],['e.slope','T = {2,303Q|2π·Δs}'],['e.int','r_0 = 10^{−a/b};;L = {r_0|1,123}'],RES);
       break;
     case 'deglee':
       R.push(['e.sol','s = {Q|2πT}·K_0(r/L)'],['e.bessel','K_0(x) = ∫_{0}^{∞}e^{−x·cosh τ}dτ'],['e.mp','T = {Q·K_0(r/L)|2π·s};;L = {r|r/L}'],RES,FIT);
       break;
     case 'boulton':
-      R.push(['e.early','s = {Q|4πT}·W(u_A, r/B);;u_A = {r^2S|4Tt}'],['e.late','s = {Q|4πT}·W(u_B, r/B);;u_B = {r^2S_y|4Tt}'],
+      R.push(['e.early','s = {Q|4πT}·W(u_A, r/B);;u_A = {r^2S|4Tt}'],['e.late','s = {Q|4πT}·W(u_B, r/B);;u_B = {r^2S_y|4Tt}'],['e.validB','S_y/S > 10'],
         ['e.laplace','s̄(p) = {Q|2πTp}·K_0(r√{{p|T}(S + {αS_y|p + α})})'],['e.drain','B = √{{T|αS_y}};;{1|α} = {B^2S_y|T}'],
         ['e.mp','T = {Q·W|4π·s};;S = {4T·t·u_A|r^2};;S_y = {4T·t·u_B|r^2}'],KD,FIT);
       if(dv) R.push(BD);
       break;
     case 'dupuit':
-      R.push(['e.dupuit','Q = {πK(H_0^2 − h^2)|ln(R/r)};;h = H_0 − s'],['e.var','X = ln r;;Y = H_0^2 − h^2'],LIN,['e.coef','b = −{Q|πK};;a = −b·ln R'],
-        ['e.slope','K = −{Q|π·b}'],['e.R','R = e^{−a/b}'],['e.T0','T_0 = K·H_0'],['e.pairs','K = {Q·ln(r_2/r_1)|π(h_2^2 − h_1^2)}'],['e.corrD','H_0^2 − h^2 = 2H_0·(s − {s^2|2H_0})']);
+      R.push(['e.dupuit','Q = {πK(H_0^2 − h^2)|ln(R/r)};;h = H_0 − s'],['e.var','X = ln r;;Y = H_0^2 − h^2'],LIN,['e.coef','b = −{Q|πK} = −{Δ|2,303};;a = −b·ln R'],
+        ['e.slope','K = −{Q|π·b} = {2,303Q|π·Δ}'],['e.R','R = e^{−a/b}'],['e.T0','T_0 = K·H_0'],['e.pairs','K = {Q·ln(r_2/r_1)|π(h_2^2 − h_1^2)}'],['e.corrD','H_0^2 − h^2 = 2H_0·(s − {s^2|2H_0})']);
       break;
     case 'recline':
       R.push(['e.rec','s′ = {Q|4πT}·[W(u) − W(u′)]'],['e.u','u = {r^2S|4Tt};;u′ = {r^2S′|4Tt′};;t = t_p + t′'],
