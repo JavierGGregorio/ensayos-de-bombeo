@@ -96,9 +96,13 @@ const mst=(h,k)=>{ h.m=h.m||{}; return h.m[k]||(h.m[k]={}); };
  * y '0.5 ,1.2' no se leen); como antes, una sola columna con una única coma se parte en ella ('0.5,1.2;'). Así toda fila que se leía
  * antes se sigue separando igual. Números según num(). Un número con un solo
  * separador seguido de tres cifras (1.440, 1,440) se lee con separador de miles solo si otro número de la misma línea muestra el
- * decimal opuesto: '1.440⇥0,5' → 1440; '1.440⇥0.5' → 1,44.
+ * decimal opuesto: '1.440⇥0,5' → 1440; '1.440⇥0.5' → 1,44. Si en otra fila ese separador se lee como decimal (un decimal sin
+ * ambigüedad, '2⇥1.31', o un número así sin esa pista, '2⇥1.375', salvo en la última línea sin fin de línea, que puede estar a medio
+ * escribir), una de las dos lecturas está mal: las filas leídas como miles se anotan en .mil y se avisan con say(), sin cambiar su
+ * valor ('1⇥0,5', '0,5⇥1.250' → 1250, '2⇥1.31').
  * Las líneas que empiezan con un número y no se pueden leer se anotan en .skip (números de línea) y se avisan con say(), salvo la
- * última si está incompleta y sin fin de línea (un solo valor, o el segundo vacío o un signo: la fila que se está escribiendo).
+ * última si está incompleta y sin fin de línea (un solo valor, o el segundo vacío, un signo o el comienzo de un número después de un
+ * primero válido: '1⇥.', '1⇥1.2e-', '0,5⇥1,5·10⁻'; la fila que se está escribiendo).
  * Los últimos textos leídos quedan en memoria (LRU), porque un redibujo pide los mismos datos varias veces: no modificar el resultado.
  */
 const cols=l=>{ l=String(l).replace(/−/g,'-').trim(); const c=/,/.test(l)&&!/[\t;]/.test(l)&&(!/\s/.test(l)||!/,\S/.test(l))?l.split(/\s*,\s*/):null; if(c&&!c.some(t=>/\s/.test(t))) return c;
@@ -106,21 +110,24 @@ const cols=l=>{ l=String(l).replace(/−/g,'-').trim(); const c=/,/.test(l)&&!/[
 const DEC={',':/^[-+]?(\d*,\d+(e[-+]?\d+)?|[1-9]\d{0,2}(\.\d{3})+,\d*)$/i,'.':/^[-+]?(\d*\.\d+(e[-+]?\d+)?|[1-9]\d{0,2}(,\d{3})+\.\d*)$/i};
 const G3={',':/^[-+]?[1-9]\d{0,2},\d{3}$/,'.':/^[-+]?[1-9]\d{0,2}\.\d{3}$/};
 const hasDec=(tk,k)=>tk.some(t=>DEC[k].test(t)&&!G3[k].test(t));
+const PRE=/^[-+]?\d*[.,]?\d*([eE][-+]?|·(10?[⁻⁺]?)?)?$/; // número a medio escribir: signo, separador, exponente o ·10⁻ incompletos
 const PC=new Map();
 function parse(txt){
   txt=String(txt||''); let out=PC.get(txt);
   if(out){ PC.delete(txt); PC.set(txt,out); return out; }
-  out=[]; out.skip=[]; let i=0; const lines=txt.split(/\r\n?|\n/);
+  out=[]; out.skip=[]; let i=0; const lines=txt.split(/\r\n?|\n/), mil={'.':[],',':[]}, dec={};
   lines.forEach((line,n)=>{
-    let tk=cols(line);
-    if(tk.some(t=>G3['.'].test(t)||G3[','].test(t))){ const k=hasDec(tk,',')&&!hasDec(tk,'.')?'.':hasDec(tk,'.')&&!hasDec(tk,',')?',':''; if(k) tk=tk.map(t=>G3[k].test(t)?t.replace(k,''):t); }
+    let tk=cols(line), g='';
+    if(tk.some(t=>G3['.'].test(t)||G3[','].test(t))){ const k=hasDec(tk,',')&&!hasDec(tk,'.')?'.':hasDec(tk,'.')&&!hasDec(tk,',')?',':''; if(k&&tk.some(t=>G3[k].test(t))){ tk=tk.map(t=>G3[k].test(t)?t.replace(k,''):t); g=k; } }
     const a=num(tk[0]), b=num(tk[1]);
-    if(tk.length>=2&&isFinite(a)&&isFinite(b)){ out.push({a,b,c:num(tk[2]),i}); i++; }
-    else if(/^\s*["']?[-+−]?[.,]?\d/.test(line)&&!(n===lines.length-1&&(tk.length<2||/^[-+]?$/.test(tk[1])))) out.skip.push(n+1);
+    if(tk.length>=2&&isFinite(a)&&isFinite(b)){ out.push({a,b,c:num(tk[2]),i}); i++; if(g) mil[g].push(n+1); for(const k of '.,') if(tk.some(t=>DEC[k].test(t)&&(n<lines.length-1||!G3[k].test(t)))) dec[k]=true; }
+    else if(/^\s*["']?[-+−]?[.,]?\d/.test(line)&&!(n===lines.length-1&&(tk.filter(Boolean).length<2||/^[-+]?$/.test(tk[1])||isFinite(a)&&PRE.test(tk[1])))) out.skip.push(n+1);
   });
+  out.mil=[...(dec['.']?mil['.']:[]),...(dec[',']?mil[',']:[])].sort((x,y)=>x-y); // filas leídas como miles con ese separador decimal en otra fila
   if(PC.size>=8) PC.delete(PC.keys().next().value);
   PC.set(txt,out);
-  if(out.skip.length) say(tr('msg.skip',out.skip.length,out.skip[0],lines[out.skip[0]-1].trim().replace(/\s+/g,' ').slice(0,40)));
+  const ln=k=>lines[k-1].trim().replace(/\s+/g,' ').slice(0,40), ms=[...(out.skip.length?[tr('msg.skip',out.skip.length,out.skip[0],ln(out.skip[0]))]:[]),...(out.mil.length?[tr('msg.mil',out.mil.length,out.mil[0],ln(out.mil[0]))]:[])];
+  if(ms.length) say(ms.join(' '));
   return out;
 }
 // Las últimas 4 series quedan en memoria (clave: texto, unidad de tiempo, D y puntos excluidos), porque un redibujo pide la misma

@@ -126,3 +126,27 @@ test('simulador: los puntos de control de los CSV de los ejemplos 13 y 14 se peg
     ds.pts=l; assert.deepEqual(A.simData(ds).pts,[p],l);
   }
 });
+
+/* ---------- Datos pegados ---------- */
+
+test('datos: sin aviso mientras se escribe la última fila; aviso si el texto mezcla coma y punto decimales y se aplicó la regla de miles',()=>{
+  const s=A.st(); s.lang='es';
+  const leer=t=>{ if(A.els.msg) A.els.msg.textContent=''; const p=A.parse(t); return {p,m:A.els.msg?A.els.msg.textContent:''}; };
+  // la fila que se está escribiendo al final del texto, sin fin de línea (antes avisaba msg.skip)
+  for(const t of ['0,5\t0,12\n1\t.','0,5\t0,12\n,5','0,5\t0,12\n,5\t,','0,5\t0,12\n1\t1.20e-','0,5\t0,12\n100\t1.05e+','0,5\t0,12\n1\t1,5·','0,5\t0,12\n1\t1,5·10','0,5\t0,12\n1\t1,5·10⁻']){
+    const {p,m}=leer(t); assert.deepEqual([p.length,p.skip,m],[1,[],''],JSON.stringify(t));
+  }
+  // una fila rota sigue avisando: en medio del texto, con fin de línea, con el primer valor inválido o con un valor imposible
+  for(const t of ['0,5\t0,12\n1\t.\n2\t0,3','0,5\t0,12\n1\t1.20e-\n','0,5\t0,12\n1x\t5','0,5\t0,12\n1\t1.2.3']){
+    const {p,m}=leer(t); assert.deepEqual(p.skip,[2],JSON.stringify(t)); assert.match(m,/^No se pudieron leer 1 línea\(s\) de datos/);
+  }
+  // regla de miles con el decimal opuesto en la fila: el valor no cambia, pero se avisa si en otra fila ese separador se lee como decimal
+  let {p,m}=leer('1\t0,5\n0,5\t1.250\n2\t1.31'); assert.deepEqual(p.map(q=>q.b),[0.5,1250,1.31]); assert.deepEqual(p.mil,[2]);
+  assert.equal(m,'En 1 línea(s) un número con un solo separador y tres cifras (como 1.250 o 1,250) se leyó como miles porque otro número de la línea usa el otro separador como decimal, pero en otras líneas del texto ese separador se lee como decimal: revise esos valores (la primera es la línea 2: «0,5 1.250»).');
+  ({p,m}=leer('0.5\t1,440\n1\t0,5')); assert.deepEqual([p[0].b,p.mil],[1440,[1]]); assert.match(m,/línea 1: «0\.5 1,440»/);
+  // la otra lectura también puede ser un número así sin la pista en su fila (1,375 junto a 1250 y 1420; 2,88 junto a 1440)
+  ({p,m}=leer('0,5\t1.250\n1\t1.375\n1,5\t1.420')); assert.deepEqual([p.map(q=>q.b),p.mil],[[1250,1.375,1420],[1,3]]); assert.match(m,/^En 2 línea\(s\)/);
+  ({p,m}=leer('1.440\t0,5\n2.880\t1\n')); assert.deepEqual([p.map(q=>q.a),p.mil],[[1440,2.88],[1]]);
+  // datos coherentes, una sola fila sin otra pista, o esa pista solo en la última línea sin fin de línea (a medio escribir): sin aviso
+  for(const t of ['1.440\t0,5\n2.880\t0,75','1,440\t0.5\n2,880\t0.75','0,5\t1.250','1440\t1,250\n2880\t0,5','0.5\t1.250\n1\t0.75','1.440\t0,5\n2.880\t1']){ ({p,m}=leer(t)); assert.deepEqual([p.mil,m],[[],''],t); }
+});
