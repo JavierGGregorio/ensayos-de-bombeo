@@ -272,7 +272,7 @@ K.type={
     const m=ensureType(ds,o); if(!m) return empty(W,H,tr('msg.nodata'));
     const type=M().type;
     if(type==='boulton') return K.type.drawBoulton(W,H,ds,o,m);
-    const P=tpts(ds,o,M().corr).filter(p=>p.s>0), dv=st.opt.deriv?bourdet(P).filter(d=>d.d>0):[];
+    const P=tpts(ds,o,M().corr).filter(p=>p.s>0), dv=st.opt.deriv?bourdet(P.filter(p=>p.on)).filter(d=>d.d>0):[];
     const A=m.A, B=m.B, sx=B*tf(ds);
     let R=freezeR;
     if(!R){ const [a,b]=logR(P.map(p=>p.td/B),1.3,1), [c,d]=logR(P.map(p=>p.s/A),1.3,1); R={x:[Math.min(-1,a),Math.max(type==='walton'?5:4,b)],y:[Math.min(-2,c),Math.max(type==='walton'?2:1,d)]}; }
@@ -341,7 +341,7 @@ K.type={
     const ds=DS(), o=obsOf(ds), r=num(o.r), Q=Qd(ds);
     if(!(Q>0)||!(r>0)) return empty(W,H,tr('msg.nodata'));
     const m=ensureType(ds,o); if(!m) return empty(W,H,tr('msg.nodata'));
-    const type=M().type, P=tpts(ds,o,M().corr).filter(p=>p.s>0), dv=st.opt.deriv?bourdet(P).filter(d=>d.d>0):[];
+    const type=M().type, P=tpts(ds,o,M().corr).filter(p=>p.s>0), dv=st.opt.deriv?bourdet(P.filter(p=>p.on)).filter(d=>d.d>0):[];
     const [x0,x1]=logR(P.map(p=>p.t)), [y0,y1]=logR([...P.map(p=>p.s),...dv.map(d=>d.d)]);
     const F=frame(W,H,{xlog:1,ylog:1,x:[x0,x1],y:[y0,y1],top:1,right:1,xl:tr('ax.t',tuL(ds)),yl:tr('ax.s')});
     const Bt=m.B*tf(ds), A=m.A;
@@ -422,7 +422,7 @@ K.jacob={
     if(!(Q>0)||!(r>0)) return empty(W,H,tr('msg.nodata'));
     const P=tpts(ds,o,M().corr); if(P.length<2) return empty(W,H,tr('msg.need2'));
     const m=mst(o,st.method); if(!m.rg) m.rg=jacobDefault(ds,o,P);
-    const dv=st.opt.deriv?bourdet(P.filter(p=>p.s>0)).filter(d=>d.d>0):[];
+    const dv=st.opt.deriv?bourdet(P.filter(p=>p.on&&p.s>0)).filter(d=>d.d>0):[];
     const j=jacobFit(ds,o,m);
     let [x0,x1]=logR(P.map(p=>p.t));
     if(j){ const l0=Math.floor(Math.log10(j.t0*tf(ds))); if(l0<x0&&l0>=x0-2) x0=l0; }
@@ -476,20 +476,26 @@ K.imgdist={
   calc(ds,o,m){
     const j=jacobFit(ds,o,m); if(!j) return null;
     const P=tpts(ds,o,false).filter(p=>p.on).sort((a,b)=>a.t-b.t), Q=Qd(ds);
-    const ts=m.ts, sObs=Core.interpLog(P,ts), sLine=j.a+j.b*Math.log10(ts/tf(ds)), si=sObs-sLine;
+    // t* no pasa de la última lectura incluida: más allá el descenso observado quedaría congelado
+    const ts=Math.min(m.ts,P.length?P[P.length-1].t:m.ts), sObs=Core.interpLog(P,ts), sLine=j.a+j.b*Math.log10(ts/tf(ds)), si=sObs-sLine;
     const none=Math.abs(si)<Math.max(0.005,0.01*Math.abs(sObs));
-    const ri=none?NaN:Math.sqrt(2.25*j.T*(ts/tf(ds))/(j.S*Math.exp(4*PI*j.T*Math.abs(si)/Q)));
-    return {...j,ts,sObs,sLine,si,none,ri,type:si>0?'barrera':'recarga'};
+    // sᵢ = Q/(4πT)·W(u′) con W completa: la forma logarítmica subestima r′ cuando u′ no es pequeño
+    const wi=4*PI*j.T*Math.abs(si)/Q, up=none?NaN:Core.Winv(wi), ri=Math.sqrt(4*j.T*(ts/tf(ds))*up/j.S);
+    // parte de la pendiente que ya aporta el pozo imagen al final del tramo de Jacob: e^(−u′)
+    const img=Math.exp(-ri*ri*j.S/(4*j.T*m.rg[1]/tf(ds)));
+    return {...j,ts,sObs,sLine,si,none,wi,up,ri,img,type:si>0?'barrera':'recarga'};
   },
   draw(W,H){
     const ds=DS(), o=obsOf(ds), r=num(o.r), Q=Qd(ds);
     if(!(Q>0)||!(r>0)) return empty(W,H,tr('msg.nodata'));
-    const P=tpts(ds,o,false); if(P.length<4) return empty(W,H,tr('msg.need3'));
+    const P=tpts(ds,o,false); if(P.length<3) return empty(W,H,tr('msg.need3'));
     const m=mst(o,'imgdist'), ts=P.map(p=>p.t), tmin=Math.min(...ts), tmax=Math.max(...ts), lt=Math.log10(tmin), sp=Math.log10(tmax)-lt;
     if(!m.rg) m.rg=[10**(lt+0.3*sp),10**(lt+0.55*sp)];
     if(!(m.ts>0)) m.ts=tmax;
+    // t* efectivo: no pasa de la última lectura incluida (como en calc)
+    const on=P.filter(p=>p.on), tOn=on.length?Math.max(...on.map(p=>p.t)):tmax, tsE=Math.min(m.ts,tOn);
     const c=K.imgdist.calc(ds,o,m);
-    const dv=st.opt.deriv?bourdet(P.filter(p=>p.s>0)).filter(d=>d.d>0):[];
+    const dv=st.opt.deriv?bourdet(P.filter(p=>p.on&&p.s>0)).filter(d=>d.d>0):[];
     let [x0,x1]=logR(ts);
     const [y0,y1,ysp]=linR(0,Math.max(...P.map(p=>p.s))*1.06,6);
     const F=frame(W,H,{xlog:1,x:[x0,x1],y:[y0,y1],ys:ysp,inv:st.opt.inv,xl:tr('ax.t',tuL(ds)),yl:tr('ax.s')});
@@ -508,11 +514,12 @@ K.imgdist={
     }
     for(const d of dv) g+=`<circle class="dv" cx="${F.X(d.t)}" cy="${F.Y(d.d)}" r="3.2"/>`;
     for(const p of P){ const use=p.on&&inR(p.t,m.rg); g+=use?`<circle class="pt" cx="${F.X(p.t)}" cy="${F.Y(p.s)}" r="3.6"/>`:`<circle class="px" cx="${F.X(p.t)}" cy="${F.Y(p.s)}" r="3.6"/>`; }
-    g+='</g>'+handles(F,m.rg)+handles(F,[m.ts],'hd2');
+    g+='</g>'+handles(F,m.rg)+handles(F,[tsE],'hd2');
     const ly=st.opt.inv?F.T+F.ph-44:F.T+20;
     g+=`<text x="${F.L+10}" y="${ly}" class="ttl">${esc(o.name)} · r = ${cl(r)} m</text>`+legend(F.L+10,ly+20,st.opt.deriv);
-    const hs=m.rg.map((t,i)=>({px:F.X(t),set:v=>{ m.rg[i]=i===0?Math.min(v,m.rg[1]*0.98):Math.max(v,m.rg[0]*1.02); }}));
-    hs.push({px:F.X(m.ts),set:v=>{ m.ts=Math.min(tmax,Math.max(v,m.rg[1])); }});
+    // el tramo de Jacob termina antes de t*, y t* queda entre el tramo y la última lectura incluida
+    const hs=m.rg.map((t,i)=>({px:F.X(t),set:v=>{ m.rg[i]=i===0?Math.min(v,m.rg[1]*0.98):Math.min(Math.max(v,m.rg[0]*1.02),tsE/1.02); }}));
+    hs.push({px:F.X(tsE),set:v=>{ m.ts=Math.min(tOn,Math.max(v,m.rg[1]*1.02)); }});
     return {svg:g,geo:{F,handles:hs,drag:null,picks:P.map(p=>({px:F.X(p.t),py:F.Y(p.s),toggle:()=>toggle(o,p.i)}))}};
   },
   res(){
@@ -525,17 +532,25 @@ K.imgdist={
     h+=`<p>${esc(tr('k.jline',sig(m.rg[0],3),sig(m.rg[1],3),tuL(ds),sig(c.b,4),sig(c.t0*tf(ds),4)))}</p>`;
     h+=lineP(tr('k.xlogt',tuL(ds)),'s',c.a-c.b*Math.log10(tf(ds)),c.b,c.r2);
     h+=`<p class="eq">T = ${sig(c.T,3)} m²/d · S = ${sci(c.S,3)}</p>`;
-    h+=`<p>${esc(tr('k.img1',sig(c.ts,3),tuL(ds),sig(c.sObs,3),sig(c.sLine,3),sig(c.si,3)))}</p>`;
-    if(c.none) h+=`<p>${esc(tr('k.noimg'))}</p>`;
+    // con estos T, S y r′, u < ulim recién desde tu y el pozo imagen pesa más del 5 % desde tb (d): sin dos lecturas entre ambos no hay tramo que cumpla
+    // las dos comprobaciones y correr las barras no sirve (con u ≥ 0,1 en el tramo, T, S y sobre todo r′ están demasiado sesgados para saberlo: primero va la barra izquierda)
+    const ul=num(st.opt.ulim), ok=c.umax<ul, tu=r*r*c.S/(4*c.T*ul), tb=c.ri*c.ri*c.S/(4*c.T*Math.log(20)), nowin=isFinite(tb)&&c.umax<0.1&&tpts(ds,o,false).filter(p=>p.on&&p.td>tu&&p.td<=tb).length<2;
+    const uT=nowin?tr('k.img6',sci(c.umax,2),fmt(100*c.img,c.img<0.1?1:0),fmt(ul,2),sig(tu*tf(ds),3),sig(tb*tf(ds),3),tuL(ds)):tr(ok?'k.uok':'k.ubad',sci(c.umax,2),fmt(ul,2)), k1=tr('k.img1',sig(c.ts,3),tuL(ds),sig(c.sObs,3),sig(c.sLine,3),sig(c.si,3)), tsd=c.ts/tf(ds), calcT=[uT,k1];
+    h+=`<p class="${ok&&!nowin?'ok':'bad'}">${esc(uT)}</p><p>${esc(k1)}</p>`;
+    if(c.none){ h+=`<p>${esc(tr('k.noimg'))}</p>`; calcT.push(tr('k.noimg')); }
     else{
-      h+=`<p class="eq">r′ = √( 2,25·T·t* / (S·e^(4πT·|sᵢ|/Q)) ) = <b>${sig(c.ri,3)} m</b></p>`.replace('2,25',st.lang==='en'?'2.25':'2,25');
+      h+=`<p class="eq">W(u′) = 4πT·|sᵢ|/Q = ${sig(c.wi,4)} → u′ = ${sci(c.up,3)}</p>`;
+      h+=`<p class="eq">r′ = √(4T·t*·u′/S) = √(4 · ${sig(c.T,3)} m²/d · ${sig(tsd,4)} d · ${sci(c.up,3)} / ${sci(c.S,3)}) = <b>${sig(c.ri,3)} m</b></p>`;
+      if(c.up>0.5) h+=`<p class="note">${esc(tr('k.img5',sig(c.up,2)))}</p>`;
       h+=`<p>${esc(tr(c.type==='barrera'?'k.img.bar':'k.img.rech'))} ${esc(tr('k.img2',sig(c.ri/2,3)))}</p>`;
+      calcT.push(`W(u') = 4·pi·T·|si|/Q = ${sig(c.wi,4)}; u' = ${sci(c.up,3)}`,`r' = sqrt(4·T·t*·u'/S) = sqrt(4·${sig(c.T,3)}·${sig(tsd,4)} d·${sci(c.up,3)}/${sci(c.S,3)}) = ${sig(c.ri,3)} m`);
+      // el pozo imagen ya inclina la recta al final del tramo: T, S y r′ quedan sesgados
+      if(c.img>0.05&&!nowin){ const ms=tr('k.img4',fmt(100*c.img,0)); h+=`<p class="bad">${esc(ms)}</p>`; calcT.push(ms); }
     }
     if(st.opt.deriv) h+=`<p class="note">${esc(tr('k.img3'))}</p>`;
-    const calcT=[tr('k.img1',sig(c.ts,3),tuL(ds),sig(c.sObs,3),sig(c.sLine,3),sig(c.si,3)),c.none?tr('k.noimg'):`r' = sqrt(2.25·T·t*/(S·exp(4·pi·T·|si|/Q))) = ${sig(c.ri,3)} m`];
     return {cells,lines,calc:h,calcT,point:o};
   },
-  opts:()=>optChk('inv','o.inv',true)+optChk('deriv','o.deriv',true)
+  opts:()=>optUlim()+optChk('inv','o.inv',true)+optChk('deriv','o.deriv',true)
 };
 
 // Distancia-descenso: Thiem, Jacob, Hantush-Jacob y Thiem-Dupuit
@@ -884,7 +899,9 @@ function simData(ds){
   const bnd={type:ds.bnd||'none',x:bx};
   const ok=T>0&&S>0&&t>0&&wells.length>0;
   const sAt=(x,y)=>Core.superpose(T,S,t,wells,bnd,x,y,rw);
-  return {T,S,t,rw,wells,pts,bnd,ok,sAt,imgs:Core.imageWells(wells,bnd)};
+  // el acuífero queda del lado del primer pozo; out() marca lo que está del otro lado del borde
+  const side=wells.length&&bnd.type!=='none'?Math.sign(wells[0].x-bx)||1:0, out=p=>!!side&&Math.sign(p.x-bx)===-side;
+  return {T,S,t,rw,wells,pts,bnd,ok,sAt,imgs:Core.imageWells(wells,bnd),side,out};
 }
 function contours(grid,nx,ny,levels,X,Y){
   const segs={};
@@ -914,47 +931,52 @@ K.sim={
     const [,,xs]=linR(xa,xb,sm?4:7);
     const F=frame(W,H,{x:[xa,xb],xs,y:[ya,yb],ys:xs,xl:'x (m)',yl:'y (m)'});
     let g=F.g+F.clip;
-    const side=d.wells.length&&d.bnd.type!=='none'?Math.sign(d.wells[0].x-d.bnd.x)||1:0;
+    const side=d.side;
     if(side){ const xbP=F.X(d.bnd.x); g+=side>0?`<rect class="nz" x="${F.L}" y="${F.T}" width="${Math.max(0,xbP-F.L)}" height="${F.ph}"/>`:`<rect class="nz" x="${xbP}" y="${F.T}" width="${Math.max(0,F.L+F.pw-xbP)}" height="${F.ph}"/>`; }
     const nx=sm?44:70, ny=Math.max(10,Math.round(nx*F.ph/F.pw)), grid=[], vals=[];
     const gx=i=>xa+(xb-xa)*i/(nx-1), gy=j=>yb-(yb-ya)*j/(ny-1);
     for(let j=0;j<ny;j++){ const row=[]; for(let i=0;i<nx;i++){ const x=gx(i), y=gy(j); const v=side&&Math.sign(x-d.bnd.x)!==side?NaN:d.sAt(x,y); row.push(v); if(isFinite(v)) vals.push(v); } grid.push(row); }
     vals.sort((a,b)=>a-b);
-    const vmin=vals[0]||0, vmax=vals[Math.floor(vals.length*0.97)]||1;
+    // se recortan las colas singulares junto a los pozos: la de arriba si alguno bombea, la de abajo si alguno inyecta
+    const n=vals.length, vmin=d.wells.some(w=>w.Q<0)?vals[Math.floor(n*0.03)]:vals[0]||0, vmax=d.wells.some(w=>w.Q>0)?vals[Math.floor(n*0.97)]||1:vals[n-1];
     if(vmax>vmin){
-      const stp=nice((vmax-vmin)/7), levels=[]; for(let l=Math.ceil(vmin/stp)*stp;l<=vmax;l+=stp) if(l>0) levels.push(+l.toPrecision(6));
+      const stp=nice((vmax-vmin)/7), levels=[]; for(let l=Math.ceil(vmin/stp)*stp;l<=vmax;l+=stp) if(Math.abs(l)>stp*1e-6) levels.push(+l.toPrecision(6));
       const segs=contours(grid,nx,ny,levels,i=>F.X(xa+(xb-xa)*i/(nx-1)),j=>F.Y(yb-(yb-ya)*j/(ny-1)));
       for(const l of levels){ g+=`<path class="ctr" d="${segs[l]}"/>`; }
       // rótulos: sobre una línea horizontal que pasa por el primer pozo
       const w0=d.wells[0], yl=w0.y+(yb-ya)*0.18;
-      levels.forEach((l,i)=>{ if(i%2) return; let px=null; for(let k=0;k<200;k++){ const x=xa+(xb-xa)*k/199; if(side&&Math.sign(x-d.bnd.x)!==side) continue; const a=d.sAt(x,yl), b=d.sAt(x+(xb-xa)/199,yl); if((a-l)*(b-l)<=0&&x>w0.x){ px=x; break; } } if(px!==null) g+=`<text class="ovt" x="${F.X(px)+3}" y="${F.Y(yl)-3}">${sig(l,2)}</text>`; });
+      levels.forEach((l,i)=>{ if(i%2) return; let px=null; for(let k=0;k<200;k++){ const x=xa+(xb-xa)*k/199; if(side&&Math.sign(x-d.bnd.x)!==side) continue; const a=d.sAt(x,yl), b=d.sAt(x+(xb-xa)/199,yl); if((a-l)*(b-l)<=0&&x>w0.x){ px=x; break; } } if(px!==null) g+=`<text class="ovt" x="${F.X(px)+3}" y="${F.Y(yl)-3}">${tickLin(l,stp)}</text>`; });
     }
     if(side) g+=`<line class="${d.bnd.type==='recarga'?'bR':'bB'}" x1="${F.X(d.bnd.x)}" x2="${F.X(d.bnd.x)}" y1="${F.T}" y2="${F.T+F.ph}"/>`;
     for(const w of d.imgs) g+=`<circle class="wi" cx="${F.X(w.x)}" cy="${F.Y(w.y)}" r="6"/>`;
     for(const w of d.wells) g+=`<circle class="wl" cx="${F.X(w.x)}" cy="${F.Y(w.y)}" r="6"/>`;
-    for(const p of d.pts){ const x=F.X(p.x), y=F.Y(p.y); g+=`<path class="tri" d="M${x} ${y-7}L${x+6} ${y+4}L${x-6} ${y+4}Z"/><text x="${x+9}" y="${y-4}" class="ttl">${esc(p.name)}</text><text x="${x+9}" y="${y+11}">${fmt(d.sAt(p.x,p.y),2)} m</text>`; }
+    for(const p of d.pts){ const x=F.X(p.x), y=F.Y(p.y); g+=`<path class="tri" d="M${x} ${y-7}L${x+6} ${y+4}L${x-6} ${y+4}Z"/><text x="${x+9}" y="${y-4}" class="ttl">${esc(p.name)}</text><text x="${x+9}" y="${y+11}">${d.out(p)?'—':fmt(d.sAt(p.x,p.y),2)+' m'}</text>`; }
     g+='</g>';
     return {svg:g,geo:null};
   },
   res(){
     const ds=DS(), d=simData(ds); if(!d.ok) return null;
     const Qt=d.wells.filter(w=>w.Q>0).reduce((a,w)=>a+w.Q,0), target=num(ds.target);
-    const rows=d.pts.map(p=>({...p,s:d.sAt(p.x,p.y)}));
-    const cells=[], lines=[];
+    // lo que está del otro lado del borde no tiene descenso físico: se avisa y no cuenta para el descenso mínimo
+    const rows=d.pts.map(p=>({...p,out:d.out(p),s:d.out(p)?NaN:d.sAt(p.x,p.y)})), ro=rows.filter(r=>r.out), wo=d.wells.filter(d.out);
+    const cells=[], lines=[], calcT=[`t = ${sig(d.t,3)} d, T = ${sig(d.T,3)} m²/d, S = ${sci(d.S,3)}`];
     let h=`<h2>${esc(tr('k.t.sim'))}</h2><p class="eq">t = ${sig(d.t,3)} d · T = ${sig(d.T,3)} m²/d · S = ${sci(d.S,3)}</p>`;
     if(d.bnd.type!=='none') h+=`<p>${esc(tr(d.bnd.type==='recarga'?'k.img.rech':'k.img.bar'))}</p>`;
+    if(wo.length){ const ms=tr('k.sim5',wo.map(w=>sig(w.x,4)).join('; ')); h+=`<p class="bad">${esc(ms)}</p>`; calcT.push(ms); }
     if(rows.length){
-      const smin=Math.min(...rows.map(r=>r.s));
-      cells.push([tr('r.smin'),`${fmt(smin,2)} <small>m</small>`]); lines.push([tr('r.smin'),fmt(smin,2)+' m']);
-      h+=`<div class="scroll"><table><thead><tr><th>${esc(tr('tab.point'))}</th><th>x (m)</th><th>y (m)</th><th>s (m)</th><th>Q/s (m³/d/m)</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r.name)}</td><td>${sig(r.x,4)}</td><td>${sig(r.y,4)}</td><td>${fmt(r.s,3)}</td><td>${r.s>0?sig(Qt/r.s,4):'—'}</td></tr>`).join('')}</tbody></table></div>`;
-      rows.forEach(r=>lines.push([`${tr('tab.point')} ${r.name}`,`s = ${fmt(r.s,3)} m · Q/s = ${r.s>0?sig(Qt/r.s,4):'-'} m³/d/m`]));
-      if(target>0&&smin>0){ const k=target/smin, q=d.wells.map(w=>w.Q*k), same=q.every(v=>Math.abs(v-q[0])<1e-6*Math.abs(q[0]));
+      const smin=Math.min(...rows.filter(r=>!r.out).map(r=>r.s));
+      if(isFinite(smin)){ cells.push([tr('r.smin'),`${fmt(smin,2)} <small>m</small>`]); lines.push([tr('r.smin'),fmt(smin,2)+' m']); }
+      h+=`<div class="scroll"><table><thead><tr><th>${esc(tr('tab.point'))}</th><th>x (m)</th><th>y (m)</th><th>s (m)</th><th>Q/s (m³/d/m)</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r.name)}</td><td>${sig(r.x,4)}</td><td>${sig(r.y,4)}</td><td>${r.out?'—':fmt(r.s,3)}</td><td>${r.s>0?sig(Qt/r.s,4):'—'}</td></tr>`).join('')}</tbody></table></div>`;
+      if(ro.length){ const ms=tr('k.sim4',ro.map(r=>r.name).join(', ')); h+=`<p class="bad">${esc(ms)}</p>`; calcT.push(ms); }
+      rows.forEach(r=>lines.push([`${tr('tab.point')} ${r.name}`,r.out?'-':`s = ${fmt(r.s,3)} m · Q/s = ${r.s>0?sig(Qt/r.s,4):'-'} m³/d/m`]));
+      if(target>0&&isFinite(smin)&&smin>0){ const k=target/smin, q=d.wells.map(w=>w.Q*k), same=q.every(v=>Math.abs(v-q[0])<1e-6*Math.abs(q[0]));
         cells.push([tr('r.qreq'),same?`${sig(q[0],4)} <small>m³/d</small>`:`×${sig(k,3)}`]); lines.push([tr('r.qreq'),same?sig(q[0],4)+' m³/d':'x'+sig(k,3)]);
         h+=`<p>${esc(tr('k.sim2',fmt(target,2),sig(k,4)))}${same?` Q = <b>${sig(q[0],4)} m³/d</b>.`:''}</p>`; }
-      if(rows.length===1||d.wells.length===1){ const r0=rows[0]; if(r0.s>0){ cells.push([tr('r.qs'),`${sig(Qt/r0.s,4)} <small>m³/d/m</small>`]); } }
     }
+    // caudal específico del pozo: Q/sw con sw en su cara (r = rw), sin depender de los puntos de control
+    if(d.wells.length===1){ const w=d.wells[0], sw=d.sAt(w.x,w.y); if(sw>0) cells.push([tr('r.qs'),`${sig(w.Q/sw,4)} <small>m³/d/m</small>`]); }
     cells.push([tr('r.Qt'),`${sig(Qt,4)} <small>m³/d</small>`]);
-    return {cells,lines,calc:h,calcT:[`t = ${sig(d.t,3)} d, T = ${sig(d.T,3)} m²/d, S = ${sci(d.S,3)}`]};
+    return {cells,lines,calc:h,calcT};
   },
   opts:()=>`<p class="note">${esc(tr('o.none'))}</p>`
 };
@@ -1162,9 +1184,10 @@ function eqRows(mk){
       R.push(['e.sup','s(x, y, t) = Σ_{i}{Q_i|4πT}·W(u_i)'],['e.u','u_i = {r_i^2S|4Tt}'],['e.ri','r_i = √{(x − x_i)^2 + (y − y_i)^2}'],['e.img','x′_i = 2x_0 − x_i;;y′_i = y_i;;Q′_i = ±Q_i'],['e.qreq','Q_n = Q·{s*|s_{min}}']);
       break;
     case 'imgdist':
-      R.push(['e.solimg','s = {Q|4πT}·[W(u) ± W(u′)];;u′ = {r′^2S|4Tt}'],['e.approx','s ≈ {2,303Q|4πT}·[log {2,25Tt|r^2S} ± log {2,25Tt|r′^2S}]'],
+      R.push(['e.solimg','s = {Q|4πT}·[W(u) ± W(u′)];;u′ = {r′^2S|4Tt}'],['e.approx','s ≈ {2,303Q|4πT}·log {2,25Tt|r^2S}'],
         ['e.var','X = log t;;Y = s'],['e.line','Y = a + b·X'],['e.coef','b = {2,303Q|4πT};;a = b·log {2,25T|r^2S}'],
-        ['e.slope','T = {2,303Q|4π·b}'],['e.int','t_0 = 10^{−a/b};;S = {2,25T·t_0|r^2}'],['e.dev','s_i = s_{obs}(t*) − (a + b·log t*)'],['e.dist','r′ = √{{2,25T·t*|S·exp(4πT·\\|s_i\\|/Q)}}']);
+        ['e.slope','T = {2,303Q|4π·b}'],['e.int','t_0 = 10^{−a/b};;S = {2,25T·t_0|r^2}'],VAL,['e.free','e^{−u′} < 0,05'],
+        ['e.dev','s_i = s_{obs}(t*) − (a + b·log t*)'],['e.dist','W(u′) = {4πT·\\|s_i\\||Q};;r′ = √{{4T·t*·u′|S}}']);
       if(dv) R.push(['e.deriv','{ds|d ln t} = {Q|4πT}·(e^{−u} ± e^{−u′})'],BD);
       break;
   }
@@ -1333,7 +1356,7 @@ side.addEventListener('click',e=>{
   if(a==='ex'){ const id=$('d_ex').value, ex=(EXAMPLES[M().ds]||[]).find(e=>e.id===id); if(ex){ st.ds[M().ds]=fromExample(M().ds,ex); delete ZM[st.method]; renderPanels(); draw(); save(); say(tr('msg.exloaded'),true); } }
   if(a==='save') give(((st.info.proj||tr('app.title')).replace(/[^\w\-]+/g,'_'))+'.json',JSON.stringify(st,null,1));
   if(a==='load') $('iFile').click();
-  if(a==='scale'){ const d=simData(ds), target=num(ds.target); const sm=Math.min(...d.pts.map(p=>d.sAt(p.x,p.y))); if(target>0&&sm>0){ const k=target/sm; ds.wells=d.wells.map(w=>[w.x,w.y,+(w.Q*k).toPrecision(5)].map(nfmt).join('\t')).join('\n'); renderPanels(); draw(); save(); } }
+  if(a==='scale'){ const d=simData(ds), target=num(ds.target); const sm=Math.min(...d.pts.filter(p=>!d.out(p)).map(p=>d.sAt(p.x,p.y))); if(target>0&&isFinite(sm)&&sm>0){ const k=target/sm; ds.wells=d.wells.map(w=>[w.x,w.y,+(w.Q*k).toPrecision(5)].map(nfmt).join('\t')).join('\n'); renderPanels(); draw(); save(); } else say(tr('k.sim3')); }
   if(a==='xlsx'||a==='fpdf') fieldSheet(a);
 });
 $('iFile').addEventListener('change',async()=>{
