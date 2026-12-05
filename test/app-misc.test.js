@@ -20,6 +20,9 @@ test('sci: la mantisa redondeada nunca llega a 10 (9,9999·10⁻⁵ se muestra 1
   for(const [x,n,v] of [[9.995e-7,3,'1,00·10⁻⁶'],[9.95e-6,2,'1,0·10⁻⁵'],[9.9995e-5,4,'1,000·10⁻⁴'],[99950,3,'1,00·10⁵'],[9.995,3,'10,0'],[0.09995,3,'0,100'],
     [0.9995,3,'1,00'],[-9.995e-7,3,'-1,00·10⁻⁶'],[999.5,3,'1000']])
     assert.equal(A.sci(x,n),v,`sci(${x}, ${n})`);
+  // entre 1000 y 10000 el número va entero, como en sig y en la base, salvo que el redondeo llegue a 10000 (la versión anterior pasaba a 1,0·10⁴ desde 9950 con n = 2)
+  for(const [x,n,v] of [[9956.36,2,'9956'],[-9995.65,3,'-9996'],[9999.4,4,'9999'],[9940,2,'9940'],[9999.6,3,'1,00·10⁴'],[-9999.5,2,'-1,0·10⁴'],[1234.5,3,'1235']])
+    assert.equal(A.sci(x,n),v,`sci(${x}, ${n})`);
   for(const lang of ['es','en','pt']){ s.lang=lang;
     for(let e=-12;e<=8;e++) for(const n of [2,3,4]) for(const sg of [1,-1]){
       const x=sg*+('9.'+'9'.repeat(n-1)+'5e'+e), t=A.sci(x,n), m=t.match(/^-?(\d+)(?:[,.](\d+))?(?:·10([⁻⁰¹²³⁴⁵⁶⁷⁸⁹]+))?$/), dig=t.replace(/·10.*/,'').replace(/\D/g,'').replace(/^0+/,'');
