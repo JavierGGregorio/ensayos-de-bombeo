@@ -35,11 +35,12 @@ En los métodos de tiempo–descenso se grafica además la **derivada logarítmi
 ### Cómo se calculan las funciones de pozo
 
 - **W(u)** de Theis: integral exponencial E₁(u), por serie para u < 1 y fracción continua para u ≥ 1.
-- **W(u, r/L)** de Hantush: integración numérica de ∫ (1/y)·exp(−y − r²/4L²y) dy.
-- **K₀**: aproximaciones polinomiales de la función modificada de Bessel.
-- **Boulton**: inversión numérica de la transformada de Laplace (algoritmo de Stehfest). Las curvas A coinciden con W(u, r/B) y las curvas B tienden a Theis con Sy.
+- **W(u, r/L)** de Hantush, ∫ (1/y)·exp(−y − r²/4L²y) dy: para r/L ≤ 1, serie convergente en integrales exponenciales Eₙ(u), con la simetría W(u, β) = 2·K₀(β) − W(β²/4u, β) cuando u < β/2; para r/L > 1, cuadratura de Gauss-Legendre de 32 nodos. Error relativo menor que 10⁻¹³ para u ≤ 60 y r/L ≤ 20.
+- **K₀**: desarrollos de Chebyshev de la biblioteca Cephes (Moshier, 1989), con error relativo del orden de 10⁻¹⁵.
+- **Boulton**: para u < 3, inversión numérica de la transformada de Laplace por el método de Talbot de contorno fijo (Talbot, 1979; Abate y Valkó, 2004); para u ≥ 3, donde la inversión pierde precisión relativa, una integral real exacta con la función J de Goldstein (1953), por cuadratura de Gauss-Laguerre. Error relativo menor que 10⁻¹⁰ para r/B ≤ 3 y Sy/S ≤ 10⁴. Las curvas A coinciden con W(u, r/B) y las curvas B tienden a Theis con Sy.
+- **Pozo imagen**: u′ se obtiene invirtiendo W(u′) en forma exacta (bisección en ln u), sin la aproximación logarítmica.
 
-Los resultados se verificaron contra valores tabulados de las funciones y contra los ejemplos incluidos (ver `test/`).
+Los resultados se verificaron contra valores tabulados de las funciones, contra cálculos de alta precisión (mpmath) y contra los ejemplos incluidos (ver `test/`).
 
 ## Uso
 
@@ -59,7 +60,7 @@ En el ensayo escalonado se puede ampliar el gráfico: arrastrando un rectángulo
 
 ![Ensayo escalonado ampliado, con la mano activa](docs/escalonado.png)
 
-Los proyectos se guardan y se abren como archivos `.json`. Cada grupo trae ejemplos que se pueden reemplazar por datos propios; los datos de los ejemplos también están en `examples/` como CSV.
+Los proyectos se guardan y se abren como archivos `.json`. Cada grupo trae ejemplos que se pueden reemplazar por datos propios (el del ensayo escalonado son los datos de Clark, 1977, tal como los presentan Kruseman y de Ridder, 1994); los datos de los ejemplos también están en `examples/` como CSV.
 
 ### Vista de ábaco
 
@@ -135,8 +136,13 @@ build.js          arma index.html
 - Rorabaugh, M. I. (1953). Graphical and theoretical analysis of step-drawdown test of artesian well. *Proc. Am. Soc. Civil Eng.* 79: 1–23.
 - Hantush, M. S. (1964). Hydraulics of wells. En: Chow, V. T. (ed.), *Advances in Hydroscience* 1: 281–432.
 - Bierschenk, W. H. (1963). Determining well efficiency by multiple step-drawdown tests. *IASH Publ.* 64: 493–507.
+- Clark, L. (1977). The analysis and planning of step drawdown tests. *Q. J. Eng. Geol.* 10: 125–143.
 - Bourdet, D., Ayoub, J. A. y Pirard, Y. M. (1989). Use of pressure derivative in well-test interpretation. *SPE Formation Evaluation* 4(2): 293–302.
-- Stehfest, H. (1970). Algorithm 368: Numerical inversion of Laplace transforms. *Communications of the ACM* 13(1): 47–49.
+- Kruseman, G. P. y de Ridder, N. A. (1994). *Analysis and evaluation of pumping test data*. 2.ª ed., ILRI Publ. 47. Wageningen.
+- Talbot, A. (1979). The accurate numerical inversion of Laplace transforms. *J. Inst. Math. Appl.* 23: 97–120.
+- Abate, J. y Valkó, P. P. (2004). Multi-precision Laplace transform inversion. *Int. J. Numer. Methods Eng.* 60: 979–993.
+- Goldstein, S. (1953). On the mathematics of exchange processes in fixed columns. I. Mathematical solutions and asymptotic expansions. *Proc. R. Soc. Lond. A* 219: 151–171.
+- Moshier, S. L. (1989). *Methods and programs for mathematical functions*. Ellis Horwood, Chichester.
 
 ## English
 
