@@ -125,6 +125,15 @@ test('Wb y WbB: límites, casos extremos y NaN',()=>{
   isNaN_(C.WbB(NaN,1),'WbB(NaN, 1)'); isNaN_(C.WbB(1,NaN),'WbB(1, NaN)'); isNaN_(C.WbB(-1,1),'WbB(-1, 1)');
 });
 
+test('Wb y WbB con u subnormal: límites de Theis en vez de NaN (mpmath invertlaplace por Talbot, 60 dígitos)',()=>{
+  // antes: NaN en el primer caso, 705,86 en el segundo (aD = (r/B)²/(Sy/S) < u: Theis con S) y 724,72 en el tercero (meseta 2·K0(r/B))
+  near(C.Wb(4.5887745510793e-311,1.6349639451613115e-133,3.173152026856332e-43),714.00313525015601,1e-12,'Wb, forma absurda');
+  near(C.Wb(1e-310,1e-160,1),713.22416316322763,1e-12,'Wb con aD < u');
+  near(C.WbB(1e-310,1e-160),737.05909278943644,1e-12,'WbB con (r/B)² < u');
+  near(C.Wb(1e-310,0.2,100),708.60904264641137,1e-12,'Wb con u subnormal en el dominio de la aplicación');
+  near(C.WbB(1e-310,0.2),713.22416316325263,1e-12,'WbB con u subnormal en el dominio de la aplicación');
+});
+
 /* ---------- Levenberg-Marquardt con cotas y covarianza ---------- */
 
 // Búsqueda inicial en malla de B con A óptimo en forma cerrada (como initType en app.js)
@@ -221,7 +230,8 @@ test('De Glee: si los descensos crecen con r, L se queda en su cota superior (1e
 
 test('De Glee: el ejemplo 5 queda en el interior (sin cotas activas)',()=>{
   const d=EX['leaky.dist'][1].d, f=C.fitDeGlee(d.data.map(([r,s])=>({r,s})),720/(2*Math.PI*300),200,'s');
-  near(f.L,188.1355,1e-6,'L'); assert.deepEqual(f.bnd,[false,false]); assert.ok(f.se.every(v=>v>0),`se = ${f.se}`);
+  // L = 188,1355 m es un valor de regresión (el resultado actual del ajuste, no una referencia independiente); lo que se prueba es bnd y se
+  near(f.L,188.1355,1e-6,'L (valor de regresión)'); assert.deepEqual(f.bnd,[false,false]); assert.ok(f.se.every(v=>v>0),`se = ${f.se}`);
 });
 
 /* ---------- Regresión lineal ---------- */

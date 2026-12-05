@@ -35,8 +35,10 @@ function W(u){
   return h*Math.exp(-u);
 }
 
-// Bessel modificada I0 y K0. K0: desarrollos de Chebyshev de Cephes (k0.c, S. L. Moshier), error relativo < 1e-15, continua en x = 2.
-// I0: serie (A&S 9.6.12), exacta, para |x| ≤ 2 (donde la usa K0); fuera de ese rango, A&S 9.8.1-9.8.2 (error relativo < 5e-7).
+// Bessel modificada I0 y K0. K0: desarrollos de Chebyshev de Cephes (k0.c, S. L. Moshier), error relativo < 1e-15 salvo en los
+// resultados subnormales (K0 < 2,2e-308, x > 705,3, que pierden cifras), continua en x = 2.
+// I0: serie (A&S 9.6.12), exacta, para |x| ≤ 2 (donde la usa K0); fuera de ese rango, que los cálculos no usan, A&S 9.8.1-9.8.2
+// (error relativo < 5e-7, con un salto relativo de 2e-9 en |x| = 2).
 const K0A=[1.37446543561352307156e-16,4.25981614279661018399e-14,1.03496952576338420167e-11,1.90451637722020886025e-9,2.53479107902614945675e-7,2.28621210311945178607e-5,1.26461541144692592338e-3,3.59799365153615016266e-2,3.44289899924628486886e-1,-5.35327393233902768720e-1];
 const K0B=[5.30043377268626276149e-18,-1.64758043015242134646e-17,5.21039150503902756861e-17,-1.67823109680541210385e-16,5.51205597852431940784e-16,-1.84859337734377901440e-15,6.34007647740507060557e-15,-2.22751332699166985548e-14,8.03289077536357521100e-14,-2.98009692317273043925e-13,1.14034058820847496303e-12,-4.51459788337394416547e-12,1.85594911495471785253e-11,-7.95748924447710747776e-11,3.57739728140030116597e-10,-1.69753450938905987466e-9,8.57403401741422608519e-9,-4.66048989768794782956e-8,2.76681363944501510342e-7,-1.83175552271911948767e-6,1.39498137188764993662e-5,-1.28495495816278026384e-4,1.56988388573005337491e-3,-3.14481013119645005427e-2,2.44030308206595545468e0];
 const I0S=[1/38775788043632640000,1/229442532802560000,1/1593350922240000,1/13168189440000,1/131681894400,1/1625702400,1/25401600,1/518400,1/14400,1/576,1/36,1/4,1,1]; // 1/(k!)², k = 13…0
@@ -174,6 +176,7 @@ function Wb(u,rB,g){
   if(u>700) return 0;
   const b2=rB*rB, aD=b2/g;
   if(aD>1e90*u) return W(u*(1+g)); // u ≪ aD: Theis con S + Sy (y sin desbordes en Talbot)
+  if(u<1e-300) return W(aD>u?u*(1+g):u); // u < 1e-300 (con u subnormal y formas absurdas Talbot da NaN o pierde cifras): Theis con S + Sy, o con S si aD < u
   if(u<3||aD+b2>100*u) return Math.max(0,talbot(u,aD,aD+b2,0));
   let s=0;
   for(const [x,w] of GLA){
@@ -190,6 +193,7 @@ function WbB(u,rB){
   if(!(u>0)) return u===0?Infinity:NaN;
   if(!(rB>0)) return rB===rB?W(u):NaN;
   const b2=rB*rB;
+  if(u<1e-300) return b2>u?W(u):2*K0(rB); // u < 1e-300 (con u subnormal Talbot da NaN o pierde cifras): Theis con Sy, o la meseta inicial si (r/B)² < u
   return b2>1e90*u?W(u):Math.max(0,talbot(u,b2,0,b2));
 }
 
