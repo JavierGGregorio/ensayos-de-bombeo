@@ -155,7 +155,7 @@ test('cálculo del informe en español: constantes con coma decimal y tiempos co
         assert.match(r.calcT[1],/^S = .* d\//,`${mk}: falta la unidad del tiempo`); }); });
   }
   assert.ok(n>=20,`${n} resultados`);
-  const {k}=ex('jacob',0,0); k.draw(800,500); assert.match(k.res().calcT[0],/^T = 2,303·Q\/\(4·pi·ds\) = 2,303·/);
+  const {k}=ex('jacob',0,0); k.draw(800,500); assert.match(k.res().calcT[0],/^T = 2,3026·Q\/\(4·pi·ds\) = 2,3026·/);
 });
 
 test('Jacob: con un solo tiempo no hay recta',()=>{
@@ -418,14 +418,14 @@ test('Boulton: rehacer un ajuste que sigue en el mismo estado no recorre la gril
 });
 
 test('métodos corregidos: s′ y Δs′ también en el punto de ajuste, la recta y la derivada; S y su error con el mismo formato',()=>{
-  // Jacob corregido (ejemplo 6, D = 15 m): 'Pendiente Δs′' y 's′ = 0'; con la derivada, 'Δs′/2,303'; Theis corregido: 'cae sobre s′ ='
+  // Jacob corregido (ejemplo 6, D = 15 m): 'Pendiente Δs′' y 's′ = 0'; con la derivada, 'Δs′/2,3026'; Theis corregido: 'cae sobre s′ ='
   let {k,ds}=ex('jacobL',0,0,{deriv:true}); ds.D='15'; k.draw(800,500); let c=k.res().calc;
-  assert.ok(c.includes('Pendiente Δs′ = ')&&c.includes('la recta corta s′ = 0 en t₀')&&c.includes('Δs′/2,303 = '),c);
+  assert.ok(c.includes('Pendiente Δs′ = ')&&c.includes('la recta corta s′ = 0 en t₀')&&c.includes('Δs′/2,3026 = '),c);
   ({k,ds}=ex('theisL',0,0)); ds.D='15'; k.draw(800,500); assert.ok(k.res().calc.includes('que cae sobre s′ = '));
-  ({k}=ex('jacob',0,0,{deriv:true})); k.draw(800,500); c=k.res().calc; assert.ok(c.includes('Pendiente Δs = ')&&c.includes('corta s = 0')&&c.includes('Δs/2,303 = '));
+  ({k}=ex('jacob',0,0,{deriv:true})); k.draw(800,500); c=k.res().calc; assert.ok(c.includes('Pendiente Δs = ')&&c.includes('corta s = 0')&&c.includes('Δs/2,3026 = '));
   ({k}=ex('theis',0,0)); k.draw(800,500); assert.ok(k.res().calc.includes('que cae sobre s = '));
   opt({lang:'en',deriv:true}); A.method('jacobL'); ds=A.example(0); ds.act=0; A.obsOf(ds).m={}; ds.D='15'; A.K.jacob.draw(800,500); c=A.K.jacob.res().calc;
-  assert.ok(c.includes('Slope Δs′ = ')&&c.includes('crosses s′ = 0')&&c.includes('Δs′/2.303 = '),c);
+  assert.ok(c.includes('Slope Δs′ = ')&&c.includes('crosses s′ = 0')&&c.includes('Δs′/2.3026 = '),c);
   // Theis corregido sin D (S = 0,119): el error de S sin exponente, como S (antes 'S: 0,119 ± 4,2·10⁻³')
   ({k,ds}=ex('theisL',0,0,{res:'s'})); ds.D=''; k.draw(800,500); const r=k.res(), e=r.lines[1][1];
   assert.match(e,/^0,\d+ ± 0,\d+$/); assert.ok(r.calc.includes(`±${e.split(' ± ')[1]} en S`));

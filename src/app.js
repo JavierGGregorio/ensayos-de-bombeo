@@ -527,7 +527,7 @@ K.type={
     const lines=[[tr('r.T'),sig(T,3)+pm(eT,sig(eT,2))+' m²/d'],[tr('r.S'),uS?'—':sci(S,3)+pm(eS,fS(eS))]];
     if(sing) warn.push(tr('k.se0')); if(wS) warn.push(wS);
     let extra='';
-    if(type==='walton'){ const L=r/m.sh[0], c=L*L/T, b=bd[0]; cells.push([tr('r.L'),`${cmp(b)}${sig(L,3)} <small>m</small>`],[tr('r.c'),`${cmp(b)}${sig(c,3)} <small>d</small>`]); lines.push(['r/L',sig(m.sh[0],3)],[tr('r.L'),cmp(b)+sig(L,3)+' m'],[tr('r.c'),cmp(b)+sig(c,3)+' d']); extra+=`<p>${esc(tr('k.walton',sig(m.sh[0],3),sig(L,3),sig(c,3)))}</p>`; if(Dp>0){ cells.push([tr('r.Kp'),`${cmp(-b)}${sci(Dp/c,3)} <small>m/d</small>`]); lines.push([tr('r.Kp'),cmp(-b)+sci(Dp/c,3)+' m/d']); extra+=`<p>${esc(tr('k.kp',sig(Dp,3),sci(Dp/c,3)))}</p>`; }
+    if(type==='walton'){ const L=r/m.sh[0], c=L*L/T, b=bd[0]; cells.push([tr('r.L'),`${cmp(b)}${sig(L,3)} <small>m</small>`],[tr('r.c'),`${cmp(b)}${sig(c,3)} <small>d</small>`]); lines.push(['r/L',sig(m.sh[0],3)],[tr('r.L'),cmp(b)+sig(L,3)+' m'],[tr('r.c'),cmp(b)+sig(c,3)+' d']); extra+=`<p>${esc(tr('k.walton',sig(m.sh[0],4),sig(L,3),sig(c,3)))}</p>`; if(Dp>0){ cells.push([tr('r.Kp'),`${cmp(-b)}${sci(Dp/c,3)} <small>m/d</small>`]); lines.push([tr('r.Kp'),cmp(-b)+sci(Dp/c,3)+' m/d']); extra+=`<p>${esc(tr('k.kp',sig(Dp,3),sci(Dp/c,3)))}</p>`; }
       if(b) warn.push(b<0?tr('k.wL0',cl(shp[0].min),sig(L,3),sci(c,3)):tr('k.wL1',cl(shp[0].max))); else if(V){ const eL=sq([0,0,-1]), ec=sq([1,0,-2]); if(eL<=1&&ec<=1) notes.push(tr('k.seW',...span(L,eL),...span(c,ec))); else warn.push(tr('k.seW0')); } }
     if(type==='boulton'&&st.opt.view==='abaco') extra+=`<p class="note">${esc(tr('k.bsplit'))}</p>`;
     if(type==='boulton'){ const Sy=S*m.sh[1], B=r/m.sh[0], al=T/(B*B*Sy), a0=bd[0], a1=-bd[1], ka=a0&&a1&&a0!==a1?'':cmp(a0||a1); cells.push([tr('r.Sy'),cmp(a1)+sig(Sy,3)],[tr('r.B'),`${cmp(a0)}${sig(B,3)} <small>m</small>`]); lines.push([tr('r.Sy'),cmp(a1)+sig(Sy,3)],['r/B',sig(m.sh[0],3)],[tr('r.B'),cmp(a0)+sig(B,3)+' m'],['1/α',ka+sig(1/al,3)+' d']); extra+=`<p>${esc(tr('k.boulton',sig(m.sh[0],3),sig(m.sh[1],3),sig(Sy,3),sig(B,3),sig(1/al,3)))}</p>`;
@@ -616,11 +616,13 @@ K.jacob={
     if(sD) h+=`<p class="bad">${esc(sD)}</p>`;
     h+=`<p>${esc(tr(sc==='s′'?'k.jlineC':'k.jline',sig(m.rg[0],3),sig(m.rg[1],3),tuL(ds),sig(j.b,4),sig(t0,4)))}</p>`;
     h+=lineP(tr('k.xlogt',tuL(ds)),sc,j.a-j.b*Math.log10(tf(ds)),j.b,j.r2);
-    h+=`<p class="eq">T = 2,303·Q / (4π·Δ${sc}) = 2,303 · ${fmt(Q,1)} m³/d / (4π · ${sig(j.b,4)} m) = <b>${sig(j.T,3)} m²/d</b></p>`.replace('2,303',st.lang==='en'?'2.303':'2,303').replace('2,303',st.lang==='en'?'2.303':'2,303');
+    // T con la constante que se usa, ln 10 = 2,3026 (con 2,303 el T mostrado no siempre sale de los números mostrados)
+    const c1=fmt(LN10,4), c2=fmt(2.25,2);
+    h+=`<p class="eq">T = ${c1}·Q / (4π·Δ${sc}) = ${c1} · ${fmt(Q,1)} m³/d / (4π · ${sig(j.b,4)} m) = <b>${sig(j.T,3)} m²/d</b></p>`;
     h+=`<p class="eq">S = 2,25·T·t₀ / r² = 2,25 · ${sig(j.T,3)} · ${sci(j.t0,4)} d / (${sig(r,3)} m)² = <b>${sci(j.S,3)}</b></p>`.replace(/2,25/g,st.lang==='en'?'2.25':'2,25');
     h+=`<p class="${ok?'ok':'bad'}">${esc(tr(ok?'k.uok':'k.ubad',sci(j.umax,2),fmt(num(st.opt.ulim),2)))}</p>`;
     if(st.opt.deriv) h+=`<p class="note">${esc(tr('k.deriv',sig(j.b/LN10,3),sc))}</p>`;
-    const c1=fmt(2.303,3), c2=fmt(2.25,2), calcT=[`T = ${c1}·Q/(4·pi·d${sc}) = ${c1}·${fmt(Q,1)}/(4·pi·${sig(j.b,4)}) = ${sig(j.T,3)} m²/d`,`S = ${c2}·T·t0/r² = ${c2}·${sig(j.T,3)}·${sci(j.t0,4)} d/${sig(r,3)}² = ${sci(j.S,3)}`,sD,tr(ok?'k.uok':'k.ubad',sci(j.umax,2),fmt(num(st.opt.ulim),2))].filter(Boolean);
+    const calcT=[`T = ${c1}·Q/(4·pi·d${sc}) = ${c1}·${fmt(Q,1)}/(4·pi·${sig(j.b,4)}) = ${sig(j.T,3)} m²/d`,`S = ${c2}·T·t0/r² = ${c2}·${sig(j.T,3)}·${sci(j.t0,4)} d/${sig(r,3)}² = ${sci(j.S,3)}`,sD,tr(ok?'k.uok':'k.ubad',sci(j.umax,2),fmt(num(st.opt.ulim),2))].filter(Boolean);
     return {cells,lines,calc:h,calcT,point:o};
   },
   opts:()=>optUlim()+optChk('inv','o.inv',true)+optChk('deriv','o.deriv',true)
@@ -697,7 +699,7 @@ K.imgdist={
     // (un límite de u mayor solo se sugiere si las opciones lo tienen)
     const ul=num(st.opt.ulim), ok=c.umax<ul, tu=r*r*c.S/(4*c.T*ul), tb=c.ri*c.ri*c.S/(4*c.T*Math.log(20)), nowin=isFinite(tb)&&c.umax<0.1&&tpts(ds,o,false).filter(p=>p.on&&p.td>tu&&p.td<=tb).length<2;
     const uT=nowin?tr('k.img6',sci(c.umax,2),fmt(100*c.img,c.img<0.1?1:0),fmt(ul,2),sig(tu*tf(ds),3),sig(tb*tf(ds),3),tuL(ds))+' '+(ULIM.some(v=>+v>ul)?tr('k.img6u'):tr('k.img6a')):tr(ok?'k.uok':'k.ubad',sci(c.umax,2),fmt(ul,2));
-    const k1=c.after?tr('k.img1',sig(c.ts,3),tuL(ds),sig(c.sObs,3),sig(c.sLine,3),sig(c.si,3)):tr('k.img7',sig(m.rg[1],3),tuL(ds)), tsd=c.ts/tf(ds), calcT=[uT,k1];
+    const k1=c.after?tr('k.img1',sig(c.ts,3),tuL(ds),fmt(c.sObs,3),fmt(c.sLine,3),sig(c.si,3)):tr('k.img7',sig(m.rg[1],3),tuL(ds)), tsd=c.ts/tf(ds), calcT=[uT,k1];
     h+=`<p class="${ok&&!nowin?'ok':'bad'}">${esc(uT)}</p><p${c.after?'':' class="bad"'}>${esc(k1)}</p>`;
     if(c.none){ if(c.after){ h+=`<p>${esc(tr('k.noimg'))}</p>`; calcT.push(tr('k.noimg')); } }
     else{
@@ -757,13 +759,13 @@ K.dist={
     const ds=DS(), v=M().v, f=distFit(ds); if(!f) return null;
     const Q=Qd(ds), D=num(ds.D), Dp=num(ds.Dp);
     const cells=[], lines=[]; let h='', calcT=[];
-    const dec=st.lang==='en'?'.':',';
+    const dec=st.lang==='en'?'.':',', k10=fmt(LN10,4); // ln 10 = 2,3026, la constante que se usa
     if(v!=='dupuit'){
       const ds_=-f.b, T=LN10*Q/(2*PI*ds_);
       cells.push([tr('r.T'),`${sig(T,3)} <small>m²/d</small>`]); lines.push([tr('r.T'),sig(T,3)+' m²/d']);
       h=`<h2>${esc(tr('k.t.'+v))} · ${esc(tr('reg.'+M().reg))}</h2>`;
-      h+=`<p class="eq">T = 2${dec}303·Q / (2π·Δs) = 2${dec}303 · ${fmt(Q,1)} m³/d / (2π · ${sig(ds_,4)} m) = <b>${sig(T,3)} m²/d</b></p>`;
-      calcT.push(`T = ${fmt(2.303,3)}·Q/(2·pi·ds) = ${fmt(2.303,3)}·${fmt(Q,1)}/(2·pi·${sig(ds_,4)}) = ${sig(T,3)} m²/d`);
+      h+=`<p class="eq">T = ${k10}·Q / (2π·Δs) = ${k10} · ${fmt(Q,1)} m³/d / (2π · ${sig(ds_,4)} m) = <b>${sig(T,3)} m²/d</b></p>`;
+      calcT.push(`T = ${k10}·Q/(2·pi·ds) = ${k10}·${fmt(Q,1)}/(2·pi·${sig(ds_,4)}) = ${sig(T,3)} m²/d`);
       if(v==='thiem'){
         cells.push([tr('r.R'),`${sig(f.r0,3)} <small>m</small>`]); lines.push([tr('r.R'),sig(f.r0,3)+' m']);
         h=h.replace('</h2>','</h2>'+`<p>${esc(tr('k.thiemfit',sig(ds_,4),sig(f.r0,3)))}</p>`);
@@ -939,17 +941,18 @@ K.recline={
   res(){
     const ds=DS(), m=ds.m&&ds.m.recline; if(!m||!m.rg) return null;
     const f=recFit(ds,m); if(!f) return null;
-    const Q=Qd(ds), dec=st.lang==='en'?'.':',', O=st.opt.origin;
+    const Q=Qd(ds), O=st.opt.origin;
     const fo=O?f:recFit(ds,m,true), ff=O?recFit(ds,m,false):f;
     const cells=[[tr('r.T'),`${sig(f.T,3)} <small>m²/d</small>`]], lines=[[tr('r.mode'),tr(O?'t.orig':'t.free')],[tr('r.T'),sig(f.T,3)+' m²/d']];
     let h=`<h2>${esc(tr('k.t.rec'))} · ${esc(tr(O?'t.orig':'t.free'))}</h2><p>${esc(tr('k.rec',sig(f.b,4)))}</p>`;
     h+=O?`<p class="eq">s′ = Δs′ · log₁₀(t/t′) = ${sig(f.b,4)} · log₁₀(t/t′)</p>`:`<p class="eq">s′ = ${sig(f.a,3)} + ${sig(f.b,4)} · log₁₀(t/t′)</p>`;
-    h+=`<p class="eq">T = 2${dec}303·Q / (4π·Δs′) = 2${dec}303 · ${fmt(Q,1)} m³/d / (4π · ${sig(f.b,4)} m) = <b>${sig(f.T,3)} m²/d</b> (R² = ${fmt(f.r2c,4)})</p>`;
+    const k10=fmt(LN10,4); // ln 10 = 2,3026, la constante que se usa
+    h+=`<p class="eq">T = ${k10}·Q / (4π·Δs′) = ${k10} · ${fmt(Q,1)} m³/d / (4π · ${sig(f.b,4)} m) = <b>${sig(f.T,3)} m²/d</b> (R² = ${fmt(f.r2c,4)})</p>`;
     if(!O){ cells.push([tr('r.SS'),sig(f.SS,3)]); lines.push([tr('r.SS'),sig(f.SS,3)]); h+=`<p>${esc(tr('k.recS',sig(f.a,3),sig(f.SS,3)))}</p>`; }
     if(fo&&ff) h+=`<p>${esc(tr('k.recboth',sig(fo.T,3),sig(ff.T,3),sig(ff.SS,3)))}</p>`;
     h+=`<p class="note">${esc(tr('k.reco'))} ${esc(tr('k.recnote'))}</p>`;
     cells.push([tr('r.rms'),`${sig(f.rms*1000,2)} <small>mm</small>`],[tr('r.n'),String(f.n)]); lines.push(['R²',fmt(f.r2c,4)],[tr('r.rms'),sig(f.rms*1000,2)+' mm'],[tr('r.n'),String(f.n)]);
-    const calcT=[O?`s' = ${sig(f.b,4)}·log10(t/t')  (${tr('t.orig')})`:`s' = ${sig(f.a,3)} + ${sig(f.b,4)}·log10(t/t')  (${tr('t.free')})`,`T = ${fmt(2.303,3)}·Q/(4·pi·ds') = ${fmt(2.303,3)}·${fmt(Q,1)}/(4·pi·${sig(f.b,4)}) = ${sig(f.T,3)} m²/d`];
+    const calcT=[O?`s' = ${sig(f.b,4)}·log10(t/t')  (${tr('t.orig')})`:`s' = ${sig(f.a,3)} + ${sig(f.b,4)}·log10(t/t')  (${tr('t.free')})`,`T = ${k10}·Q/(4·pi·ds') = ${k10}·${fmt(Q,1)}/(4·pi·${sig(f.b,4)}) = ${sig(f.T,3)} m²/d`];
     if(fo&&ff) calcT.push(tr('k.recboth',sig(fo.T,3),sig(ff.T,3),sig(ff.SS,3)));
     return {cells,lines,calc:h,calcT};
   },

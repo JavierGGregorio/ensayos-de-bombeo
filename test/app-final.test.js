@@ -168,3 +168,31 @@ test('toque sobre un punto en el ábaco: el gráfico con el ajuste rehecho es el
     const tapped=nz(U.els.plot.innerHTML); U.draw(); assert.notEqual(tapped,before,mk); assert.equal(tapped,nz(U.els.plot.innerHTML),mk);
   }
 });
+
+test('textos: T con la constante que se usa (ln 10 = 2,3026), r/L con 4 cifras y descensos del pozo imagen con 3 decimales, y sin Stehfest',()=>{
+  // la aritmética mostrada debe salir de los números mostrados, con el redondeo de los datos mostrados (aritmética de intervalos); con
+  // 2,303 no salía: '2,303 · 4060,8 / (4π · 0,7528) = 988' (da 988,5 a 988,7) y 'Δs/2,303 = 0,0999' con Δs = 0,2299 (da 0,0998)
+  const U=loadApp(), s=U.st(); s.lang='es'; Object.assign(s.opt,{view:'abaco',fix:false,deriv:true});
+  const n=x=>+x.replace(',','.'), h=x=>0.5*10**-((x.split(',')[1]||'').length), hit=(lo,hi,x)=>hi>=n(x)-h(x)&&lo<=n(x)+h(x);
+  const Teq=(id,l)=>{ const m=l.match(/^T = ([\d,]+)·Q\/\((\d)·pi·d\S*\) = \1·([\d,]+)\/\(\d·pi·([\d,]+)\) = ([\d,]+) m²\/d/); if(!m) return 0;
+    const c=n(m[1]), k=+m[2]*Math.PI; assert.equal(m[1],'2,3026',id); assert.ok(hit(c*(n(m[3])-h(m[3]))/(k*(n(m[4])+h(m[4]))),c*(n(m[3])+h(m[3]))/(k*(n(m[4])-h(m[4]))),m[5]),`${id}: ${l}`); return 1; };
+  let nT=0, nD=0;
+  for(const ulim of ['0.01','0.05']) for(const mk of ['jacob','jacobL']){ s.opt.ulim=ulim;
+    U.EXAMPLES[U.METHODS[mk].ds].forEach((e,i)=>{ const k=U.method(mk), ds=U.example(i); ds.obs.forEach((ob,j)=>{ ds.act=j; ob.m={}; k.draw(800,500); const r=k.res(); if(!r) return;
+      nT+=Teq(`${mk} ${i} ${ob.name} ${ulim}`,r.calcT[0]); const d=r.calc.match(/Pendiente Δs′? = ([\d,]+) m/), v=r.calc.match(/Δs′?\/([\d,]+) = ([\d,]+) m/);
+      if(d&&v){ nD++; assert.equal(v[1],'2,3026'); assert.ok(hit((n(d[1])-h(d[1]))/n(v[1]),(n(d[1])+h(d[1]))/n(v[1]),v[2]),`${mk} ${i} ${ob.name}: ${d[0]}, ${v[0]}`); } }); }); }
+  for(const origin of [true,false]){ s.opt.origin=origin; U.EXAMPLES[U.METHODS.recline.ds].forEach((e,i)=>{ const k=U.method('recline'), ds=U.example(i); ds.off=[]; ds.m={}; k.draw(800,500); const r=k.res(); if(r) r.calcT.forEach(l=>{ nT+=Teq(`recline ${i} ${origin}`,l); }); }); }
+  for(const mk of ['thiem','hj']) U.EXAMPLES[U.METHODS[mk].ds].forEach((e,i)=>{ const k=U.method(mk), ds=U.example(i); ds.off=[]; ds.m={}; k.draw(800,500); const r=k.res(); if(r) r.calcT.forEach(l=>{ nT+=Teq(`${mk} ${i}`,l); }); });
+  assert.ok(nT>=15&&nD>=4,`${nT} T, ${nD} derivadas`);
+  // L = r/(r/L) y sᵢ = s_obs − s_recta con los números mostrados (antes '90/0,111 = 807 m', que da 811, y '2,41 − 1,81 = 0,606')
+  for(const res of ['s','log']){ s.opt.res=res; U.EXAMPLES[U.METHODS.walton.ds].forEach((e,i)=>{ const k=U.method('walton'), ds=U.example(i); ds.obs.forEach((ob,j)=>{ ds.act=j; ob.m={}; k.draw(800,500); const r=k.res();
+    const m=r&&r.calc.match(/Curva r\/L = ([\d,]+): L = r\/\(r\/L\) = ([\d,]+) m/); if(m) assert.ok(Math.abs(n(ob.r)/n(m[1])-n(m[2]))<=10**(Math.floor(Math.log10(n(m[2])))-2),m[0]); }); }); }
+  const k=U.method('imgdist'), ds=U.example(0); ds.obs.forEach(ob=>ob.m={}); k.draw(800,500);
+  const m=k.res().calc.match(/descenso observado ([\d,]+) m, recta de Jacob ([\d,]+) m; efecto del pozo imagen sᵢ = ([\d,]+) m/);
+  assert.ok(m&&m[1].split(',')[1].length===3&&Math.abs(n(m[1])-n(m[2])-n(m[3]))<=1e-3*1.0001,m&&m[0]);
+  // la función de Boulton se invierte con Talbot (y la J de Goldstein para u ≥ 3), no con Stehfest: pie de página, ecuaciones y explicación
+  assert.ok(!Object.values(U.I18N).flat().some(t=>/Stehfest/.test(t)));
+  assert.deepEqual(U.I18N['e.laplace'],['Solución en el espacio de Laplace (se invierte con Talbot; para u ≥ 3 se usa la forma real con la función J de Goldstein)','Laplace-space solution (inverted with Talbot; for u ≥ 3 the real form with Goldstein’s J function is used)','Solução no espaço de Laplace (invertida com Talbot; para u ≥ 3 usa-se a forma real com a função J de Goldstein)']);
+  assert.ok(U.I18N['ft.note'][0].endsWith('W(u, r/L) por serie (r/L ≤ 1) o por cuadratura de Gauss-Legendre (r/L > 1) y la función de Boulton por inversión de Laplace (Talbot) o, para u ≥ 3, con la función J de Goldstein.'));
+  assert.ok(U.I18N['x.boulton'][1].endsWith('In the classic method early data are matched to an A curve and late data to the B curve with the same r/B; here the full solution is fitted, giving T, S, Sy and the drainage factor B.'));
+});
