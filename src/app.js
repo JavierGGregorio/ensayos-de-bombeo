@@ -283,14 +283,22 @@ function initType(type,P,sh){
   }
   return best;
 }
-// Ajuste automático. Arranques: el punto actual (salvo en el ajuste silencioso) y la grilla de initType con la forma actual; en Boulton
-// también con r/B = 1 y Sy/S = 10, y si la forma queda en una cota o se llega al tope de iteraciones, con la grilla r/B ∈ {0,1; 0,3; 1}
-// × Sy/S ∈ {10; 100; 1000}; en Walton, si se llega al tope o r/L queda en 3, con r/L ∈ {0,01; 0,3; 1; 2; 3}. Gana el menor objetivo
-// del modo de residuos activo (s o log s); ante un empate queda el primero. Series largas (registradores): se ajusta una submuestra de
-// a lo sumo NSUB puntos repartidos en log t, los arranques se exploran con NEXP de ellos y el mejor se refina con los NSUB; el RMS y
-// los puntos usados se informan con toda la selección (en res).
-// Guarda en m: A, B, sh, se (de ln A, ln B y ln forma), seS (de ln S), cov, bnd (parámetros en una cota), capped, nfit (puntos ajustados) y nsel (seleccionados).
+// Ajuste automático. Arranques: el punto actual, si lo hay (el ajuste anterior al rehacerlo, o el arrastrado al pulsar Ajustar), y la
+// grilla de initType con la forma actual; en Boulton también con r/B = 1 y Sy/S = 10, y si la forma queda en una cota o se llega al tope
+// de iteraciones, con la grilla r/B ∈ {0,1; 0,3; 1} × Sy/S ∈ {10; 100; 1000}; en Walton, si se llega al tope o r/L queda en 3, con
+// r/L ∈ {0,01; 0,3; 1; 2; 3}. Gana el menor objetivo del modo de residuos activo (s o log s); ante un empate queda el primero (así,
+// rehacer un ajuste que ya corresponde a la selección lo deja prácticamente igual). Series largas (registradores): se ajusta una
+// submuestra de a lo sumo NSUB puntos repartidos en log t, los arranques se exploran con NEXP de ellos y el mejor se refina con los
+// NSUB; el RMS y los puntos usados se informan con toda la selección (en res). silent: sin mensajes.
+// Guarda en m: A, B, sh, se (de ln A, ln B y ln forma), seS (de ln S), cov, bnd (parámetros en una cota), capped, nfit (puntos ajustados),
+// nsel (seleccionados) y key (la selección ajustada, typeKey).
 const NSUB=300, NEXP=40;
+// Selección con que se hace un ajuste automático: puntos excluidos, tramo, D de la corrección (métodos corregidos), modo de residuos y
+// forma fija. Si cambia (barras, puntos, 'Incluir todos', D, opciones o puntos excluidos en otro método del mismo pozo), ensureType
+// rehace el ajuste automático; res() da la nota de ajuste automático y los ± solo si coincide. El tramo está en los números del usuario
+// y B en días: al cambiar la unidad de tiempo se reescala B (onField) y no hace falta rehacerlo. Q y r no entran: T y S se calculan al
+// mostrarlos con los valores actuales.
+const typeKey=(ds,o,m)=>{ const D=num(ds.D); return [(o.off||[]).slice().sort((a,b)=>a-b),m.rg,M().corr&&D>0?D:0,st.opt.res,Core.TYPE[M().type].shape.length&&st.opt.fix?1:0].join('|'); };
 function fitTypeNow(ds,o,m,silent){
   const type=M().type, nsh=Core.TYPE[type].shape.length, fix=st.opt.fix, mode=st.opt.res, f=Core.TYPE[type].f;
   const P=tpts(ds,o,M().corr).filter(p=>p.on&&p.s>0&&inR(p.t,m.rg));
@@ -298,23 +306,27 @@ function fitTypeNow(ds,o,m,silent){
   const pts=logSub(P,NSUB).map(p=>({t:p.td,s:p.s})), ex=logSub(pts,NEXP);
   const ob=(c,Q)=>Q.reduce((a,p)=>{ const v=c.A*f(c.B/p.t,c.sh); return a+(mode==='log'?(Math.log(p.s)-Math.log(Math.max(v,1e-300)))**2:(p.s-v)**2); },0);
   const fit=(Q,A0,B0,sh,b)=>{ const c=Core.fitType(type,Q,A0,B0,sh,mode,fix); return c.A>0&&c.B>0&&isFinite(c.rms)&&isFinite(c.ob=ob(c,Q))&&(!b||c.ob<b.ob*(1-1e-9))?c:b; };
-  let best=m.A>0&&m.B>0&&!silent?fit(pts,m.A,m.B,m.sh,null):null, e=ex===pts?best:null;
+  let best=m.A>0&&m.B>0&&isFinite(m.A*m.B)?fit(pts,m.A,m.B,m.sh,null):null, e=ex===pts?best:null;
   const from=sh=>{ const g=initType(type,ex,sh); if(g) e=fit(ex,g.A,g.B,sh,e); };
   from(m.sh);
   if(!fix&&type==='boulton'){ from([1,10]); if(e&&(e.capped||e.bnd.slice(2).some(Boolean))) for(const a of [0.1,0.3,1]) for(const b of [10,100,1000]) from([a,b]); }
   if(!fix&&type==='walton'&&e&&(e.capped||e.bnd[2]&&e.sh[0]>1)) for(const a of [0.01,0.3,1,2,3]) from([a]);
   best=ex===pts?e:e?fit(pts,e.A,e.B,e.sh,best):best;
   if(!best) return false;
-  Object.assign(m,{A:best.A,B:best.B,sh:best.sh,auto:true,se:best.se,seS:best.seS,cov:best.cov,bnd:best.bnd,capped:best.capped,nfit:pts.length,nsel:P.length});
+  Object.assign(m,{A:best.A,B:best.B,sh:best.sh,auto:true,se:best.se,seS:best.seS,cov:best.cov,bnd:best.bnd,capped:best.capped,nfit:pts.length,nsel:P.length,key:typeKey(ds,o,m)});
   return true;
 }
-function ensureType(ds,o){
+// Prepara el ajuste del método activo. Un ajuste automático cuya selección cambió se rehace aquí, con cada dibujo, salvo mientras se
+// arrastra una barra del tramo (se rehace al soltarla: up() dibuja ya sin arrastre) o si el botón Ajustar lo va a hacer enseguida
+// (now); si ya no se puede ajustar (pocos puntos) queda como manual. Los ajustes manuales (arrastrados o con la forma elegida) no se tocan.
+function ensureType(ds,o,now){
   const m=mst(o,st.method), ty=Core.TYPE[M().type];
   const P=tpts(ds,o,M().corr).filter(p=>p.s>0);
   if(!P.length) return null;
   if(!m.rg) m.rg=[Math.min(...P.map(p=>p.t)),Math.max(...P.map(p=>p.t))];
   if(!m.sh||m.sh.length!==ty.shape.length) m.sh=ty.shape.map(s=>s.def);
   if(!(m.A>0&&m.B>0)) fitTypeNow(ds,o,m,true);
+  else if(m.auto&&!now&&!(drag&&drag.h&&drag.moved)&&m.key!==typeKey(ds,o,m)&&!fitTypeNow(ds,o,m,true)) m.auto=false;
   if(!(m.A>0&&m.B>0)){ const ss=P.map(p=>p.s).sort((a,b)=>a-b), tt=P.map(p=>p.td).sort((a,b)=>a-b); m.A=ss[ss.length>>1]; m.B=tt[tt.length>>1]; }
   return m;
 }
@@ -455,7 +467,8 @@ K.type={
     // y forma en una cota del ábaco (bd: −1 en la mínima, 1 en la máxima), con la que L y c (o Sy y B) solo quedan acotados (≥ o ≤).
     // Con la forma libre y en el interior, intervalo aproximado de ±1 error estándar de ln L, ln c, ln Sy y ln B con la covarianza
     // (gradientes respecto de ln A, ln B y ln forma); el linealizado describe bien el centro, pero las colas de r/L son más largas.
-    const au=!!(m.auto&&m.se), eT=au?T*m.se[0]:NaN, eS=au?S*(m.seS??Math.hypot(m.se[0],m.se[1])):NaN, pm=(e,v)=>au&&isFinite(e)?` ± ${v}`:'';
+    // Solo para un ajuste automático de la selección actual (typeKey); mientras se arrastra una barra queda pendiente y no lleva nota.
+    const cur=m.key===typeKey(ds,o,m), au=!!(m.auto&&m.se&&cur), eT=au?T*m.se[0]:NaN, eS=au?S*(m.seS??Math.hypot(m.se[0],m.se[1])):NaN, pm=(e,v)=>au&&isFinite(e)?` ± ${v}`:'';
     const shp=Core.TYPE[type].shape, bd=shp.map((s,i)=>au&&m.bnd&&m.bnd[2+i]?(m.sh[i]>Math.sqrt(s.min*s.max)?1:-1):0), cmp=k=>k>0?'≤ ':k<0?'≥ ':'';
     const V=au&&!bd.some(Boolean)&&m.cov&&m.cov.length===2+shp.length?m.cov:null, sq=g=>Math.sqrt(Math.max(0,g.reduce((a,x,i)=>a+x*g.reduce((b,y,j)=>b+y*V[i][j],0),0)));
     const span=(v,e)=>{ const n=Math.max(2,Math.min(4,2-Math.floor(Math.log10(e)))); return [sig(v*Math.exp(-e),n),sig(v*Math.exp(e),n)]; }, warn=[], notes=[];
@@ -479,7 +492,7 @@ K.type={
     h+=`<p>${esc(tr('k.mp',sig(m.A,4),sig(Bt,4),tuL(ds)))}</p>`;
     h+=`<p class="eq">T = Q·W / (4π·${sc}) = ${fmt(Q,1)} m³/d · 1 / (4π · ${sig(m.A,4)} m) = <b>${sig(T,3)} m²/d</b></p>`;
     h+=`<p class="eq">S = 4·T·t·u / r² = 4 · ${sig(T,3)} · ${sci(m.B,4)} d · 1 / (${sig(r,3)} m)² = <b>${sci(S,3)}</b></p>`+extra;
-    notes.unshift(au?tr('k.auto',st.opt.res==='s'?tr('o.res.s'):tr('o.res.log'),sig(eT,2),sci(eS,2)):tr('k.manual'));
+    if(cur||!m.auto) notes.unshift(au?tr('k.auto',st.opt.res==='s'?tr('o.res.s'):tr('o.res.log'),sig(eT,2),sci(eS,2)):tr('k.manual'));
     h+=warn.map(t=>`<p class="bad">${esc(t)}</p>`).join('')+notes.map(t=>`<p class="note">${esc(t)}</p>`).join('');
     const calcT=[`T = Q·W/(4·pi·${sc}) = ${fmt(Q,1)}/(4·pi·${sig(m.A,4)}) = ${sig(T,3)} m²/d`,`S = 4·T·t·u/r² = 4·${sig(T,3)}·${sci(m.B,4)} d/${sig(r,3)}² = ${sci(S,3)}`,...[sD,...warn,...notes].filter(Boolean)];
     return {cells,lines,calc:h,calcT,point:o};
@@ -490,7 +503,7 @@ K.type={
     return sh.map((s,i)=>`<label>${s.lab}<input type="range" data-sh="${i}" min="${Math.log10(s.min)}" max="${Math.log10(s.max)}" step="0.01" value="${Math.log10(m.sh[i])}"><output>${sig(m.sh[i],3)}</output></label>`).join('');
   },
   opts:()=>optRes()+optChk('fix','o.fix',Core.TYPE[M().type].shape.length>0)+optChk('deriv','o.deriv',true),
-  doFit(){ const ds=DS(), o=obsOf(ds), m=ensureType(ds,o); if(m&&fitTypeNow(ds,o,m,false)) say(tr('msg.fitted'),true); }
+  doFit(){ const ds=DS(), o=obsOf(ds), m=ensureType(ds,o,true); if(m&&fitTypeNow(ds,o,m,false)) say(tr('msg.fitted'),true); }
 };
 
 // Recta de Cooper-Jacob (también corregida para acuífero libre)
@@ -1501,8 +1514,9 @@ function up(){
   if(drag.box&&drag.moved){ if(drag.e&&geo&&geo.zoom) boxZoom(drag.m,drag.e); drag=null; return; }
   if(!drag.moved&&geo&&geo.picks){ let best=null, bd=14; for(const p of geo.picks){ const d=Math.hypot(p.px-drag.m.x,p.py-drag.m.y); if(d<bd){ bd=d; best=p; } } if(best){ best.toggle(); draw(); } }
   if(geo&&geo.drag&&geo.drag.end) geo.drag.end();
-  if(drag.moved) draw();
-  drag=null; save();
+  const mv=drag.moved; drag=null; // el último dibujo va sin arrastre: al soltar una barra, ensureType rehace el ajuste automático
+  if(mv) draw();
+  save();
 }
 svg.addEventListener('pointerup',up); svg.addEventListener('pointercancel',up);
 // Ctrl + rueda (o el gesto de pellizcar del trackpad) acerca y aleja; doble clic vuelve a ver todo
