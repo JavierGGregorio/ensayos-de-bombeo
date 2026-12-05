@@ -36,3 +36,20 @@ test('Thiem-Dupuit: los descensos s ≥ H₀ no se ajustan ni se dibujan, y se a
   // con H₀ = 0,4 m queda un solo punto válido: no hay ajuste y el gráfico dice por qué
   ds.D='0,4'; assert.equal(A.K.dist.res(),null); assert.match(A.K.dist.draw(800,500).svg,/alcanza o supera H₀ = 0,400 m/);
 });
+
+test('Hantush-Jacob: el nivel del aviso coincide con el r/L que se muestra, y k.hjbad no da el sesgo por seguro',()=>{
+  // descensos exactos de De Glee (scipy k0): Q = 761 m³/d, T = 2000 m²/d, L = 1000 m, seis r log-espaciados; antes 0,050 salía
+  // con el aviso de r/L > 0,05 y 0,16 con el de r/L < 0,16
+  const CASES=[
+    ['0,050','ok','k.hjgood',[[5,0.3278809796],[7.94025,0.2998755181],[12.6095,0.271874336],[20.0246,0.243882924],[31.8,0.2159135745],[50.5,0.1879933722]]],
+    ['0,15','bad','k.hjwarn',[[100,0.1469795524],[109.856,0.1413770427],[120.684,0.135789635],[132.578,0.1302197317],[145.645,0.124670086],[160,0.1191438447]]],
+    ['0,16','bad','k.hjbad',[[5,0.3278809796],[9.98747,0.2859872063],[19.9499,0.2441088894],[39.8498,0.2022829086],[79.5997,0.1606285727],[159,0.1195116333]]],
+    ['0,39','bad','k.hjbad',[[100,0.1469795524],[135.096,0.1291073096],[182.509,0.1114518171],[246.563,0.09413719048],[333.096,0.07734684745],[450,0.06134054531]]]];
+  const ds=setup('hj',0);
+  for(const [shown,cls,key,data] of CASES){
+    Object.assign(ds,{Q:'761',Qu:'1',Dp:'',txt:tsv(data),off:[]});
+    const m=A.K.dist.res().calc.match(/<p class="(ok|bad)">r\/L máximo de los puntos usados = ([\d,]+): (.*?)<\/p>/);
+    assert.ok(m,shown); assert.equal(m[2],shown); assert.equal(m[1],cls,shown); assert.equal(m[3],esc(A.I18N[key][0]),shown);
+  }
+  A.I18N['k.hjbad'].forEach((t,i)=>assert.match(t,[/pueden quedar muy sobrestimados/,/may be strongly overestimated/,/podem ficar muito superestimados/][i]));
+});

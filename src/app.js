@@ -676,8 +676,9 @@ K.dist={
         h=h.replace('</h2>','</h2>'+`<p>${esc(tr('k.hjfit',sig(ds_,4),sig(f.r0,3)).split(';')[0])}; r₀ = ${sig(f.r0,3)} m.</p>`);
       }
       if(v==='hj'){
-        // r/L ≤ 0,05 (Kruseman y de Ridder); hasta 0,16 el descenso tiene error < 1 %, pero L y c, de la recta prolongada hasta s = 0, quedan sobrestimados
-        const L=f.r0/1.123, c=L*L/T, mx=Math.max(...f.P.map(p=>p.r))/L, lv=mx<=0.05?0:mx<0.16?1:2;
+        // r/L ≤ 0,05 (Kruseman y de Ridder); hasta 0,16 el descenso tiene error de ~1 % o menos, pero L y c, de la recta prolongada hasta
+        // s = 0, quedan sobrestimados. El nivel se decide con el r/L redondeado a 2 cifras que se muestra, para que valor y mensaje coincidan
+        const L=f.r0/1.123, c=L*L/T, mx=+(Math.max(...f.P.map(p=>p.r))/L).toPrecision(2), lv=mx<=0.05?0:mx<0.16?1:2;
         cells.push([tr('r.L'),`${sig(L,3)} <small>m</small>`],[tr('r.c'),`${sig(c,3)} <small>d</small>`]); lines.push([tr('r.L'),sig(L,3)+' m'],[tr('r.c'),sig(c,3)+' d']);
         h=h.replace('</h2>','</h2>'+`<p>${esc(tr('k.hjfit',sig(ds_,4),sig(f.r0,3)))}</p>`);
         h+=`<p class="eq">L = r₀/1${dec}123 = <b>${sig(L,3)} m</b> · c = L²/T = <b>${sig(c,3)} d</b></p>`;
