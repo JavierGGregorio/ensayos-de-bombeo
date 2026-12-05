@@ -147,6 +147,11 @@ test('Recta de recuperación: el R² de la recta por (0, 0) es el centrado, comp
   // ejemplo 10: 0,7548 (antes 0,9940, más que el 0,9825 de la recta libre aunque el ajuste es mucho peor)
   setup('recline',1,{origin:true}); assert.equal(A.K.recline.res().lines.find(l=>l[0]==='R²')[1],'0,7548');
   setup('recline',1,{origin:false}); assert.equal(A.K.recline.res().lines.find(l=>l[0]==='R²')[1],'0,9825');
+  // con todos los s′ iguales (TSS = 0) el R² centrado no está definido: '—' (antes 1,0000, junto a un error RMS de 233 mm)
+  const ds=setup('recline',0,{origin:true}); ds.txt=tsv([[1,0.5],[10,0.5],[100,0.5]]); ds.m={}; A.draw();
+  const x=[1,10,100].map(t=>Math.log10((240+t)/t)), b=0.5*x.reduce((a,v)=>a+v,0)/x.reduce((a,v)=>a+v*v,0), rms=Math.sqrt(x.reduce((a,v)=>a+(0.5-b*v)**2,0)/3);
+  const r=A.K.recline.res(); assert.equal(r.lines.find(l=>l[0]==='R²')[1],'—'); assert.ok(r.calc.includes('(R² = —)'));
+  near(cnum(r,'Error RMS'),rms*1000,0.01,'RMS'); near(rms*1000,233,0.01,'RMS de referencia');
 });
 
 test('Thiem-Dupuit: los descensos s ≥ H₀ no se ajustan ni se dibujan, y se avisan',()=>{

@@ -793,11 +793,12 @@ K.deglee={
 
 // Recuperación de Theis (recta) y ajuste de curva
 function recPts(ds){ const tp=num(ds.tp), off=new Set(ds.off||[]); return parse(ds.txt).filter(p=>p.a>0).map(p=>({tp:p.a,s:p.b,x:(tp+p.a)/p.a,i:p.i,on:!off.has(p.i)})); }
-// r2c: R² centrado (1 − RSS/TSS), el que se muestra; con la recta por (0, 0), el R² sin centrar (r2) se acerca a 1 aunque el ajuste sea malo
+// r2c: R² centrado (1 − RSS/TSS), el que se muestra; con la recta por (0, 0), el R² sin centrar (r2) se acerca a 1 aunque el ajuste sea malo.
+// Con todos los s′ iguales (TSS = 0) y la recta por (0, 0) sin pasar por ellos, el R² centrado no está definido: NaN ('—'), no 1
 function recFit(ds,m,origin=st.opt.origin){
   const P=recPts(ds).filter(p=>p.on&&p.s>0&&inR(p.x,m.rg)); if(P.length<(origin?1:2)) return null;
   const l=Core.linfit(P.map(p=>Math.log10(p.x)),P.map(p=>p.s),origin); if(!l||!(l.b>0)) return null;
-  return {a:l.a,b:l.b,n:P.length,rms:l.rms,r2:l.r2,r2c:l.r2c,T:LN10*Qd(ds)/(4*PI*l.b),SS:origin?1:10**(l.a/l.b)};
+  return {a:l.a,b:l.b,n:P.length,rms:l.rms,r2:l.r2,r2c:P.every(p=>p.s===P[0].s)&&l.rms>0?NaN:l.r2c,T:LN10*Qd(ds)/(4*PI*l.b),SS:origin?1:10**(l.a/l.b)};
 }
 function recAxes(W,H,ds,P,extra){
   const [x0,x1]=[0,Math.max(1,Math.ceil(Math.log10(Math.max(...P.map(p=>p.x))*1.2)))];
