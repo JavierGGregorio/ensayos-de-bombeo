@@ -94,7 +94,8 @@ const mst=(h,k)=>{ h.m=h.m||{}; return h.m[k]||(h.m[k]={}); };
  * espacios ('0.5,1.2,7', '0.5, 1.2'); si no, es decimal ('0,5 1,2 7'; '0,5, 1,2' no se lee). Números según num(). Un número con un solo
  * separador seguido de tres cifras (1.440, 1,440) se lee con separador de miles solo si otro número de la misma línea muestra el
  * decimal opuesto: '1.440⇥0,5' → 1440; '1.440⇥0.5' → 1,44.
- * Las líneas que empiezan con un número y no se pueden leer se anotan en .skip (números de línea) y se avisan con say().
+ * Las líneas que empiezan con un número y no se pueden leer se anotan en .skip (números de línea) y se avisan con say(), salvo la
+ * última si está incompleta y sin fin de línea (un solo valor, o el segundo vacío o un signo: la fila que se está escribiendo).
  * Los últimos textos leídos quedan en memoria (LRU), porque un redibujo pide los mismos datos varias veces: no modificar el resultado.
  */
 const cols=l=>{ l=String(l).replace(/−/g,'-').trim(); return /,/.test(l)&&!/[\t;]/.test(l)&&(!/\s/.test(l)||!/\S,\S/.test(l))?l.split(/\s*,\s*/):l.split(/[\s;]+/).filter(Boolean); };
@@ -111,7 +112,7 @@ function parse(txt){
     if(tk.some(t=>G3['.'].test(t)||G3[','].test(t))){ const k=hasDec(tk,',')&&!hasDec(tk,'.')?'.':hasDec(tk,'.')&&!hasDec(tk,',')?',':''; if(k) tk=tk.map(t=>G3[k].test(t)?t.replace(k,''):t); }
     const a=num(tk[0]), b=num(tk[1]);
     if(tk.length>=2&&isFinite(a)&&isFinite(b)){ out.push({a,b,c:num(tk[2]),i}); i++; }
-    else if(/^\s*["']?[-+−]?[.,]?\d/.test(line)) out.skip.push(n+1);
+    else if(/^\s*["']?[-+−]?[.,]?\d/.test(line)&&!(n===lines.length-1&&(tk.length<2||/^[-+]?$/.test(tk[1])))) out.skip.push(n+1);
   });
   if(PC.size>=8) PC.delete(PC.keys().next().value);
   PC.set(txt,out);
