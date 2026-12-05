@@ -451,12 +451,24 @@ K.type={
     const type=M().type, T=Q/(4*PI*m.A), S=4*T*m.B/(r*r), D=num(ds.D), Dp=num(ds.Dp);
     const P=tpts(ds,o,M().corr).filter(p=>p.on&&p.s>0&&inR(p.t,m.rg)), f=Core.TYPE[type].f;
     const rms=P.length?Math.sqrt(P.reduce((a,p)=>a+(p.s-m.A*f(m.B/p.td,m.sh))**2,0)/P.length):NaN;
+    // Ajuste automático: errores estándar linealizados de T (ln A) y de S (ln S = ln B − ln A + cte., con la covarianza; seS de fitType),
+    // y forma en una cota del ábaco (bd: −1 en la mínima, 1 en la máxima), con la que L y c (o Sy y B) solo quedan acotados (≥ o ≤).
+    // Con la forma libre y en el interior, intervalo aproximado de ±1 error estándar de ln L, ln c, ln Sy y ln B con la covarianza
+    // (gradientes respecto de ln A, ln B y ln forma); el linealizado describe bien el centro, pero las colas de r/L son más largas.
+    const au=!!(m.auto&&m.se), eT=au?T*m.se[0]:NaN, eS=au?S*(m.seS??Math.hypot(m.se[0],m.se[1])):NaN, pm=(e,v)=>au&&isFinite(e)?` ± ${v}`:'';
+    const shp=Core.TYPE[type].shape, bd=shp.map((s,i)=>au&&m.bnd&&m.bnd[2+i]?(m.sh[i]>Math.sqrt(s.min*s.max)?1:-1):0), cmp=k=>k>0?'≤ ':k<0?'≥ ':'';
+    const V=au&&!bd.some(Boolean)&&m.cov&&m.cov.length===2+shp.length?m.cov:null, sq=g=>Math.sqrt(Math.max(0,g.reduce((a,x,i)=>a+x*g.reduce((b,y,j)=>b+y*V[i][j],0),0)));
+    const span=(v,e)=>{ const n=Math.max(2,Math.min(4,2-Math.floor(Math.log10(e)))); return [sig(v*Math.exp(-e),n),sig(v*Math.exp(e),n)]; }, warn=[], notes=[];
     const cells=[[tr('r.T'),`${sig(T,3)} <small>m²/d</small>`],[tr('r.S'),sci(S,3)]];
-    const lines=[[tr('r.T'),sig(T,3)+' m²/d'],[tr('r.S'),sci(S,3)]];
+    const lines=[[tr('r.T'),sig(T,3)+pm(eT,sig(eT,2))+' m²/d'],[tr('r.S'),sci(S,3)+pm(eS,sci(eS,2))]];
     let extra='';
-    if(type==='walton'){ const L=r/m.sh[0], c=L*L/T; cells.push([tr('r.L'),`${sig(L,3)} <small>m</small>`],[tr('r.c'),`${sig(c,3)} <small>d</small>`]); lines.push(['r/L',sig(m.sh[0],3)],[tr('r.L'),sig(L,3)+' m'],[tr('r.c'),sig(c,3)+' d']); extra+=`<p>${esc(tr('k.walton',sig(m.sh[0],3),sig(L,3),sig(c,3)))}</p>`; if(Dp>0){ cells.push([tr('r.Kp'),`${sci(Dp/c,3)} <small>m/d</small>`]); lines.push([tr('r.Kp'),sci(Dp/c,3)+' m/d']); extra+=`<p>${esc(tr('k.kp',sig(Dp,3),sci(Dp/c,3)))}</p>`; } }
+    if(type==='walton'){ const L=r/m.sh[0], c=L*L/T, b=bd[0]; cells.push([tr('r.L'),`${cmp(b)}${sig(L,3)} <small>m</small>`],[tr('r.c'),`${cmp(b)}${sig(c,3)} <small>d</small>`]); lines.push(['r/L',sig(m.sh[0],3)],[tr('r.L'),cmp(b)+sig(L,3)+' m'],[tr('r.c'),cmp(b)+sig(c,3)+' d']); extra+=`<p>${esc(tr('k.walton',sig(m.sh[0],3),sig(L,3),sig(c,3)))}</p>`; if(Dp>0){ cells.push([tr('r.Kp'),`${cmp(-b)}${sci(Dp/c,3)} <small>m/d</small>`]); lines.push([tr('r.Kp'),cmp(-b)+sci(Dp/c,3)+' m/d']); extra+=`<p>${esc(tr('k.kp',sig(Dp,3),sci(Dp/c,3)))}</p>`; }
+      if(b) warn.push(b<0?tr('k.wL0',cl(shp[0].min),sig(L,3),sci(c,3)):tr('k.wL1',cl(shp[0].max))); else if(V){ const eL=sq([0,0,-1]), ec=sq([1,0,-2]); if(isFinite(eL+ec)) notes.push(tr('k.seW',...span(L,eL),...span(c,ec))); } }
     if(type==='boulton'&&st.opt.view==='abaco') extra+=`<p class="note">${esc(tr('k.bsplit'))}</p>`;
-    if(type==='boulton'){ const Sy=S*m.sh[1], B=r/m.sh[0], al=T/(B*B*Sy); cells.push([tr('r.Sy'),sig(Sy,3)],[tr('r.B'),`${sig(B,3)} <small>m</small>`]); lines.push([tr('r.Sy'),sig(Sy,3)],['r/B',sig(m.sh[0],3)],[tr('r.B'),sig(B,3)+' m'],['1/α',sig(1/al,3)+' d']); extra+=`<p>${esc(tr('k.boulton',sig(m.sh[0],3),sig(m.sh[1],3),sig(Sy,3),sig(B,3),sig(1/al,3)))}</p>`; }
+    if(type==='boulton'){ const Sy=S*m.sh[1], B=r/m.sh[0], al=T/(B*B*Sy), a0=bd[0], a1=-bd[1], ka=a0&&a1&&a0!==a1?'':cmp(a0||a1); cells.push([tr('r.Sy'),cmp(a1)+sig(Sy,3)],[tr('r.B'),`${cmp(a0)}${sig(B,3)} <small>m</small>`]); lines.push([tr('r.Sy'),cmp(a1)+sig(Sy,3)],['r/B',sig(m.sh[0],3)],[tr('r.B'),cmp(a0)+sig(B,3)+' m'],['1/α',ka+sig(1/al,3)+' d']); extra+=`<p>${esc(tr('k.boulton',sig(m.sh[0],3),sig(m.sh[1],3),sig(Sy,3),sig(B,3),sig(1/al,3)))}</p>`;
+      bd.forEach((b,i)=>{ if(b) warn.push(tr('k.bB',shp[i].lab,cl(b<0?shp[i].min:shp[i].max))); }); if(V){ const ey=sq([-1,1,0,1]), eB=sq([0,0,-1,0]); if(isFinite(ey+eB)) notes.push(tr('k.seB',...span(Sy,ey),...span(B,eB))); } }
+    if(au&&m.capped) warn.push(tr('k.cap'));
+    if(au&&m.nfit<m.nsel) notes.push(tr('k.sub',m.nfit,m.nsel));
     if(D>0){ cells.push([tr('r.K'),`${sig(T/D,3)} <small>m/d</small>`]); lines.push([tr('r.K'),sig(T/D,3)+' m/d']); }
     cells.push([tr('r.rms'),`${sig(rms*1000,2)} <small>mm</small>`],[tr('r.n'),String(P.length)]);
     lines.push([tr('r.rms'),sig(rms*1000,2)+' mm'],[tr('r.n'),String(P.length)],[tr('rp.range'),`${sig(m.rg[0],3)} – ${sig(m.rg[1],3)} ${tuL(ds)}`]);
@@ -466,8 +478,9 @@ K.type={
     h+=`<p>${esc(tr('k.mp',sig(m.A,4),sig(Bt,4),tuL(ds)))}</p>`;
     h+=`<p class="eq">T = Q·W / (4π·s) = ${fmt(Q,1)} m³/d · 1 / (4π · ${sig(m.A,4)} m) = <b>${sig(T,3)} m²/d</b></p>`;
     h+=`<p class="eq">S = 4·T·t·u / r² = 4 · ${sig(T,3)} · ${sci(m.B,4)} d · 1 / (${sig(r,3)} m)² = <b>${sci(S,3)}</b></p>`+extra;
-    h+=m.auto&&m.se?`<p class="note">${esc(tr('k.auto',st.opt.res==='s'?tr('o.res.s'):tr('o.res.log'),sig(T*m.se[0],2),sci(S*Math.hypot(m.se[0],m.se[1]),2)))}</p>`:`<p class="note">${esc(tr('k.manual'))}</p>`;
-    const calcT=[`T = Q·W/(4·pi·s) = ${fmt(Q,1)}/(4·pi·${sig(m.A,4)}) = ${sig(T,3)} m²/d`,`S = 4·T·t·u/r² = 4·${sig(T,3)}·${sci(m.B,4)}/${sig(r,3)}² = ${sci(S,3)}`];
+    notes.unshift(au?tr('k.auto',st.opt.res==='s'?tr('o.res.s'):tr('o.res.log'),sig(eT,2),sci(eS,2)):tr('k.manual'));
+    h+=warn.map(t=>`<p class="bad">${esc(t)}</p>`).join('')+notes.map(t=>`<p class="note">${esc(t)}</p>`).join('');
+    const calcT=[`T = Q·W/(4·pi·s) = ${fmt(Q,1)}/(4·pi·${sig(m.A,4)}) = ${sig(T,3)} m²/d`,`S = 4·T·t·u/r² = 4·${sig(T,3)}·${sci(m.B,4)}/${sig(r,3)}² = ${sci(S,3)}`,...warn,...notes];
     return {cells,lines,calc:h,calcT,point:o};
   },
   controls(){
