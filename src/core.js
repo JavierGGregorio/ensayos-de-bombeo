@@ -13,7 +13,7 @@ const EULER = 0.5772156649015329;
 
 // W(u) de Theis = integral exponencial E1(u)
 function W(u){
-  if(!(u>0)) return Infinity;
+  if(!(u>0)) return u===0?Infinity:NaN;
   if(u<1){
     let sum=0, term=1;
     for(let k=1;k<200;k++){
@@ -35,40 +35,87 @@ function W(u){
   return h*Math.exp(-u);
 }
 
-// Bessel modificada I0 y K0 (aproximaciones polinomiales, error relativo ~1e-7)
+// Bessel modificada I0 y K0. K0: desarrollos de Chebyshev de Cephes (k0.c, S. L. Moshier), error relativo < 1e-15, continua en x = 2.
+// I0: serie (A&S 9.6.12), exacta, para |x| ≤ 2 (donde la usa K0); fuera de ese rango, A&S 9.8.1-9.8.2 (error relativo < 5e-7).
+const K0A=[1.37446543561352307156e-16,4.25981614279661018399e-14,1.03496952576338420167e-11,1.90451637722020886025e-9,2.53479107902614945675e-7,2.28621210311945178607e-5,1.26461541144692592338e-3,3.59799365153615016266e-2,3.44289899924628486886e-1,-5.35327393233902768720e-1];
+const K0B=[5.30043377268626276149e-18,-1.64758043015242134646e-17,5.21039150503902756861e-17,-1.67823109680541210385e-16,5.51205597852431940784e-16,-1.84859337734377901440e-15,6.34007647740507060557e-15,-2.22751332699166985548e-14,8.03289077536357521100e-14,-2.98009692317273043925e-13,1.14034058820847496303e-12,-4.51459788337394416547e-12,1.85594911495471785253e-11,-7.95748924447710747776e-11,3.57739728140030116597e-10,-1.69753450938905987466e-9,8.57403401741422608519e-9,-4.66048989768794782956e-8,2.76681363944501510342e-7,-1.83175552271911948767e-6,1.39498137188764993662e-5,-1.28495495816278026384e-4,1.56988388573005337491e-3,-3.14481013119645005427e-2,2.44030308206595545468e0];
+const I0S=[1/38775788043632640000,1/229442532802560000,1/1593350922240000,1/13168189440000,1/131681894400,1/1625702400,1/25401600,1/518400,1/14400,1/576,1/36,1/4,1,1]; // 1/(k!)², k = 13…0
+const chb=(x,c)=>{ let b0=c[0],b1=0,b2=0; for(let i=1;i<c.length;i++){ b2=b1; b1=b0; b0=x*b1-b2+c[i]; } return 0.5*(b0-b2); };
 function I0(x){
   const ax=Math.abs(x);
+  if(ax<=2){ const t=x*x/4; let s=I0S[0]; for(let k=1;k<14;k++) s=s*t+I0S[k]; return s; }
   if(ax<3.75){ const t=(x/3.75)**2; return 1+t*(3.5156229+t*(3.0899424+t*(1.2067492+t*(0.2659732+t*(0.0360768+t*0.0045813))))); }
-  const t=3.75/ax;
-  return Math.exp(ax)/Math.sqrt(ax)*(0.39894228+t*(0.01328592+t*(0.00225319+t*(-0.00157565+t*(0.00916281+t*(-0.02057706+t*(0.02635537+t*(-0.01647633+t*0.00392377))))))));
+  if(!(ax<Infinity)) return ax;
+  const t=3.75/ax, e=Math.exp(ax/2); // e·(…)·e: sin desborde hasta |x| ≈ 713
+  return e*((0.39894228+t*(0.01328592+t*(0.00225319+t*(-0.00157565+t*(0.00916281+t*(-0.02057706+t*(0.02635537+t*(-0.01647633+t*0.00392377))))))))/Math.sqrt(ax))*e;
 }
 function K0(x){
-  if(!(x>0)) return Infinity;
-  if(x<=2){ const t=(x/2)**2; return -Math.log(x/2)*I0(x)+(-0.57721566+t*(0.42278420+t*(0.23069756+t*(0.03488590+t*(0.00262698+t*(0.00010750+t*0.0000074)))))); }
-  if(x>700) return 0;
-  const t=2/x;
-  return Math.exp(-x)/Math.sqrt(x)*(1.25331414+t*(-0.07832358+t*(0.02189568+t*(-0.01062446+t*(0.00587872+t*(-0.00251540+t*0.00053208))))));
+  if(!(x>0)) return x===0?Infinity:NaN;
+  if(x<=2) return chb(x*x-2,K0A)-Math.log(0.5*x)*I0(x);
+  return x>745?0:Math.exp(-x)*chb(8/x-2,K0B)/Math.sqrt(x);
 }
 
+// K0 de argumento complejo z = x + iy (Re z ≥ 0), para la inversión de Talbot; deja el resultado en KR + i·KI.
+// |z| ≤ 2: serie (A&S 9.6.13). Si no, K0(z) = e^{-z}·z^{-1/2}·∫_0^∞ e^{-s²/2}·(1+s²/(4z))^{-1/2} ds por trapecios, con el paso
+// según la distancia d = 2·Re√z de la singularidad al eje real (error relativo ~1e-15).
+let KR=0, KI=0;
+function K0c(x,y){
+  const m2=x*x+y*y;
+  if(m2<=4){
+    const tr=(x*x-y*y)/4, ti=x*y/2; let ar=1,ai=0,Ir=1,Ii=0,Sr=0,Si=0,H=0;
+    for(let k=1;k<40;k++){ const k2=k*k, nr=(ar*tr-ai*ti)/k2; ai=(ar*ti+ai*tr)/k2; ar=nr; H+=1/k; Ir+=ar; Ii+=ai; Sr+=H*ar; Si+=H*ai; if(ar*ar+ai*ai<1e-36*(Ir*Ir+Ii*Ii)) break; }
+    const Lr=0.5*Math.log(m2/4)+EULER, Li=Math.atan2(y,x);
+    KR=Sr-(Lr*Ir-Li*Ii); KI=Si-(Lr*Ii+Li*Ir); return;
+  }
+  const mz=Math.sqrt(m2), d=Math.sqrt(2*(mz+x)), h=Math.min(0.74,2*Math.PI*d/(36+d*d/2)), n=Math.ceil(8.6/h), q=Math.exp(-h*h/2), wr=x/(4*m2), wi=-y/(4*m2);
+  let sr=0.5, si=0, g=1, c=q;
+  for(let k=1;k<=n;k++){ g*=c; c*=q*q; const s2=(k*h)**2, ar=1+s2*wr, ai=s2*wi, m=Math.sqrt(ar*ar+ai*ai), t=g/(m*Math.sqrt(2*(m+ar))); sr+=(m+ar)*t; si-=ai*t; }
+  const A=h*Math.exp(-x)/Math.sqrt(mz), ph=-Math.atan2(y,x)/2-y, cr=A*Math.cos(ph), ci=A*Math.sin(ph);
+  KR=cr*sr-ci*si; KI=cr*si+ci*sr;
+}
+
+// Nodos y pesos de Gauss-Legendre en [-1, 1] y de Gauss-Laguerre, por Newton sobre la recurrencia de los polinomios
+function gaussLeg(n){
+  const X=[];
+  for(let i=0;i<n;i++){
+    let z=Math.cos(Math.PI*(i+0.75)/(n+0.5)), d=1;
+    for(let it=0;it<100;it++){ let p1=1,p2=0; for(let j=1;j<=n;j++){ const p3=p2; p2=p1; p1=((2*j-1)*z*p2-(j-1)*p3)/j; } d=n*(z*p1-p2)/(z*z-1); const z1=z; z-=p1/d; if(Math.abs(z-z1)<1e-15) break; }
+    X.push([z,2/((1-z*z)*d*d)]);
+  }
+  return X;
+}
+function gaussLag(n){
+  const X=[];
+  for(let i=0;i<n;i++){
+    let z=i===0?3/(1+2.4*n):i===1?X[0][0]+15/(1+2.5*n):X[i-1][0]+(1+2.55*(i-1))/(1.9*(i-1))*(X[i-1][0]-X[i-2][0]), p1=1, p2=0;
+    for(let it=0;it<100;it++){ p1=1; p2=0; for(let j=1;j<=n;j++){ const p3=p2; p2=p1; p1=((2*j-1-z)*p2-(j-1)*p3)/j; } const z1=z; z-=p1*z/(n*(p1-p2)); if(Math.abs(z-z1)<=1e-15*z) break; }
+    p1=1; p2=0; for(let j=1;j<=n;j++){ const p3=p2; p2=p1; p1=((2*j-1-z)*p2-(j-1)*p3)/j; }
+    X.push([z,z/(n*n*p2*p2)]);
+  }
+  return X;
+}
+const GLE=gaussLeg(32), GLA=gaussLag(24);
+
 // Función de pozo de Hantush-Jacob para acuífero semiconfinado
-// W(u, β) = ∫_u^∞ (1/y) exp(-y - β²/(4y)) dy,  β = r/L
-// Se integra en v = ln y con Simpson compuesto.
+// W(u, β) = ∫_u^∞ (1/y) exp(-y - β²/(4y)) dy,  β = r/L. Error relativo < 1e-13 para u ≤ 60 y β ≤ 20.
+// β ≤ 1: serie convergente W = Σ (−x)ⁿ/n!·E_{n+1}(u), x = β²/(4u), con u ≥ β/2 (Hantush 1956; E_{n+1} por A&S 5.1.14);
+// si u < β/2, simetría W(u,β) = 2·K0(β) − W(β²/(4u),β). β > 1 (la serie pierde e^β de precisión): con x = (y−β/2)/√y,
+// W = (2/√β)·e^{-u-β²/(4u)}·∫_{x0}^∞ e^{-(x²−x0²)}·(2+x²/β)^{-1/2} dx, x0 = |u−β/2|/√u (la misma simetría si u < β/2),
+// por Gauss-Legendre de 32 nodos hasta e^{-38}.
 function Wh(u,beta){
-  if(!(u>0)) return beta>0?2*K0(beta):Infinity;
-  if(!(beta>0)) return W(u);
-  if(u>60) return 0;
+  if(!(u>0)) return u===0?(beta>0?2*K0(beta):beta===beta?Infinity:NaN):NaN;
+  if(!(beta>0)) return beta===beta?W(u):NaN;
   const b2=beta*beta/4;
-  const a=Math.log(u);
-  // por debajo de y = b2/60 el integrando es despreciable
-  const lo=Math.max(a,Math.log(b2/60));
-  const hi=Math.log(60);
-  if(lo>=hi) return 0;
-  const n=Math.max(40,2*Math.ceil((hi-lo)/0.04/2));
-  const h=(hi-lo)/n;
-  const f=v=>{ const y=Math.exp(v); return Math.exp(-y-b2/y); };
-  let s=f(lo)+f(hi);
-  for(let i=1;i<n;i++) s+=(i%2?4:2)*f(lo+i*h);
-  return s*h/3;
+  if(!(b2>0)) return W(u);
+  if(u>700||beta===Infinity) return 0;
+  if(beta<=1){
+    const S=(u,x)=>{ if(u>700) return 0; const e=Math.exp(-u); let E=W(u), t=1, s=E; for(let n=1;n<300;n++){ E=(e-u*E)/n; t*=-x/n; const d=t*E; s+=d; if(Math.abs(d)<=1e-17*Math.abs(s)) break; } return s; };
+    return u>=beta/2?S(u,b2/u):2*K0(beta)-S(b2/u,u);
+  }
+  const x0=Math.abs(u-beta/2)/Math.sqrt(u), L=38/(Math.sqrt(x0*x0+38)+x0); let s=0;
+  for(const [g,w] of GLE){ const y=L*(g+1)/2, x=x0+y; s+=w*Math.exp(-y*(y+2*x0))/Math.sqrt(2+x*x/beta); }
+  const F=s*L/Math.sqrt(beta)*Math.exp(-u-b2/u);
+  return u>=beta/2?F:2*K0(beta)-F;
 }
 
 // Inversión numérica de Laplace (Stehfest)
@@ -88,24 +135,62 @@ function stehfest(F,t){
   return s*ln2;
 }
 
+// Inversión de Talbot fijo (Abate y Valkó 2004, M = 16) de F(P) = 2·K0(√q(P))/P en t = 1/(4u):
+// f(t) = (r/M)·[F(r)·e^{rt}/2 + Σ_k Re(e^{t·s_k}·F(s_k)·(1+iσ_k))], s_k = r·w_k, w_k = θ_k(cot θ_k + i), θ_k = kπ/M, r = 2M/(5t).
+// TAL guarda por nodo w_k, 1/w_k y C_k = e^{2M/5·w_k}(1+iσ_k)/w_k (6 números); se omiten los nodos con |C_k| < 1e-12·e^{2M/5} (quedan 12).
+// Boulton: q(P) = P·(P+c)/(P+a); curvas B (b > 0): q(P) = b·P/(P+a). Error relativo < 1e-10 (frente a mpmath).
+const TAL=(()=>{
+  const M=16, T=[];
+  for(let k=1;k<M;k++){
+    const th=k*Math.PI/M, ct=1/Math.tan(th), sg=th+(th*ct-1)*ct, e=Math.exp(0.4*M*th*ct), wr=th*ct, m=wr*wr+th*th;
+    const er=e*Math.cos(0.4*M*th), ei=e*Math.sin(0.4*M*th), fr=er-ei*sg, fi=ei+er*sg, cr=(fr*wr+fi*th)/m, ci=(fi*wr-fr*th)/m;
+    if(Math.hypot(cr,ci)>1e-12*Math.exp(0.4*M)) T.push(wr,th,wr/m,-th/m,cr,ci);
+  }
+  return Float64Array.from(T);
+})();
+function talbot(u,a,c,b){
+  const r=25.6*u, ar=a/r, cr0=c/r; let s=0.5*Math.exp(6.4)*K0(Math.sqrt(b?b/(1+ar):r*(1+cr0)/(1+ar)));
+  for(let j=0;j<TAL.length;j+=6){
+    const wr=TAL[j], wi=TAL[j+1], vr=TAL[j+2], vi=TAL[j+3], dr=1+ar*vr, di=ar*vi, dm=dr*dr+di*di; let qr, qi;
+    if(b){ qr=b*dr/dm; qi=-b*di/dm; }
+    else { const nr=1+cr0*vr, ni=cr0*vi, tr=(nr*dr+ni*di)/dm, ti=(ni*dr-nr*di)/dm; qr=r*(wr*tr-wi*ti); qi=r*(wr*ti+wi*tr); }
+    const mq=Math.sqrt(qr*qr+qi*qi), t=Math.sqrt((mq+Math.abs(qr))/2);
+    if(qr>=0) K0c(t,qi/(2*t)); else K0c(Math.abs(qi)/(2*t),qi<0?-t:t);
+    s+=TAL[j+4]*KR-TAL[j+5]*KI;
+  }
+  return s/8;
+}
+
 // Función de pozo de Boulton (drenaje diferido) en términos de u_A = r²S/(4Tt)
 // rB = r/B, g = Sy/S. Para tiempos cortos tiende a Theis con S y
 // para tiempos largos a Theis con S + Sy.
+// Transformada: 2·K0(√q)/P con q = P·(1 + g·aD/(P+aD)), aD = rB²/g, invertida por Talbot (u < 3). Para u ≥ 3, donde W es
+// pequeña y la inversión pierde precisión relativa, forma real exacta W = ∫_u^∞ e^{-y}/y·J(rB²/(4y), aD·(1/u−1/y)/4) dy, con la
+// función J de Goldstein J(x,y) = e^{-x-y}·Σ_n yⁿ/n!·Σ_{m≤n} x^m/m!, por Gauss-Laguerre de 24 nodos en y − u.
+// Error relativo < 1e-10 frente a mpmath para r/B ≤ 3 y 1 ≤ Sy/S ≤ 1e4 (salto < 2e-11 en u = 3).
 function Wb(u,rB,g){
-  if(!(u>0)) return Infinity;
-  if(!(g>0)||!(rB>0)) return W(u);
-  const tau=1/(4*u), aD=rB*rB/g;
-  const F=P=>{ const q2=P*(1+g*aD/(P+aD)); return 2*K0(Math.sqrt(q2))/P; };
-  return Math.max(0,stehfest(F,tau));
+  if(!(u>0)) return u===0?Infinity:NaN;
+  if(!(g>0)||!(rB>0)) return g===g&&rB===rB?W(u):NaN;
+  if(u>700) return 0;
+  const b2=rB*rB, aD=b2/g;
+  if(aD>1e90*u) return W(u*(1+g)); // u ≪ aD: Theis con S + Sy (y sin desbordes en Talbot)
+  if(u<3||aD+b2>100*u) return Math.max(0,talbot(u,aD,aD+b2,0));
+  let s=0;
+  for(const [x,w] of GLA){
+    const y=u+x, k=b2/(4*y), X=aD*x/(4*u*y); let t=1, c=1, S=1, J=1;
+    for(let n=1;n<500;n++){ t*=X/n; c*=k/n; S+=c; const d=t*S; J+=d; if(d<1e-17*J) break; }
+    s+=w*Math.exp(-u-k-X)*J/y;
+  }
+  return s;
 }
 
 // Curvas B de Boulton (tiempos largos, en u_B = r²Sy/(4Tt)): parten de la meseta 2·K0(r/B)
 // y tienden a Theis con Sy. Las curvas A coinciden con W(u, r/B) de Hantush.
 function WbB(u,rB){
-  if(!(u>0)) return Infinity;
-  if(!(rB>0)) return W(u);
+  if(!(u>0)) return u===0?Infinity:NaN;
+  if(!(rB>0)) return rB===rB?W(u):NaN;
   const b2=rB*rB;
-  return Math.max(0,stehfest(P=>2*K0(Math.sqrt(P*b2/(P+b2)))/P,1/(4*u)));
+  return b2>1e90*u?W(u):Math.max(0,talbot(u,b2,0,b2));
 }
 
 /* ---------- Soluciones dimensionales ---------- */
@@ -131,9 +216,13 @@ function inverse(A){
   return A.map((_,i)=>A.map((__,j)=>cols[j][i]));
 }
 
-// Levenberg-Marquardt genérico. res(p) devuelve el vector de residuos.
+// Levenberg-Marquardt genérico. res(p) devuelve el vector de residuos; opt: lo, hi (cotas), iter (máximo de iteraciones).
+// Cotas por conjunto activo: si un parámetro está en su cota y tanto el paso como el gradiente (−Jᵀr) lo sacan, se fija y se
+// resuelve el sistema reducido; con el gradiente hacia dentro no se fija (solo se recorta el paso), para no parar fuera del óptimo.
+// Devuelve p, sse, rms, se, cov (covarianza de los parámetros libres; filas y columnas de los que quedan en una cota en 0),
+// bnd (parámetro en una cota), it (iteraciones) y capped (se llegó al máximo de iteraciones sin converger).
 function lm(res,p0,opt={}){
-  const lo=opt.lo||p0.map(()=>-Infinity), hi=opt.hi||p0.map(()=>Infinity);
+  const lo=opt.lo||p0.map(()=>-Infinity), hi=opt.hi||p0.map(()=>Infinity), mx=opt.iter||150, n=p0.length;
   const clamp=p=>p.map((v,i)=>Math.min(hi[i],Math.max(lo[i],v)));
   const sse=r=>r.reduce((a,x)=>a+x*x,0);
   const jac=(p,r0)=>{
@@ -141,45 +230,56 @@ function lm(res,p0,opt={}){
     for(let j=0;j<p.length;j++){ const q=p.slice(); q[j]+=h; const r=res(q); for(let i=0;i<r0.length;i++) J[i][j]=(r[i]-r0[i])/h; }
     return J;
   };
-  let p=clamp(p0), r=res(p), e=sse(r), lam=1e-3;
-  for(let it=0;it<(opt.iter||150);it++){
-    const J=jac(p,r), n=p.length;
+  let p=clamp(p0), r=res(p), e=sse(r), lam=1e-3, J=null, it=0;
+  for(;it<mx;it++){
+    J=jac(p,r);
     const A=Array.from({length:n},()=>new Array(n).fill(0)), g=new Array(n).fill(0);
     for(let i=0;i<r.length;i++) for(let a=0;a<n;a++){ g[a]-=J[i][a]*r[i]; for(let b=0;b<n;b++) A[a][b]+=J[i][a]*J[i][b]; }
     let ok=false, conv=false;
-    for(let k=0;k<25;k++){
-      const M=A.map((row,i)=>row.map((v,j)=>i===j?v*(1+lam)+1e-15:v));
-      const dp=solve(M,g); if(!dp){ lam*=10; continue; }
+    for(let k=0;k<25&&lam<1e10;k++){
+      const M=A.map((row,i)=>row.map((v,j)=>i===j?v*(1+lam)+1e-15:v)), fx=p.map(()=>false);
+      let dp=solve(M,g);
+      for(let q=0;dp&&q<n;q++){
+        const nw=dp.map((d,i)=>!fx[i]&&((p[i]<=lo[i]&&d<0&&g[i]<0)||(p[i]>=hi[i]&&d>0&&g[i]>0))); if(!nw.includes(true)) break;
+        nw.forEach((f,i)=>{ if(f){ fx[i]=true; for(let j=0;j<n;j++) M[i][j]=M[j][i]=+(i===j); } });
+        dp=solve(M,g.map((v,i)=>fx[i]?0:v));
+      }
+      if(!dp){ lam*=10; continue; }
       const pn=clamp(p.map((v,i)=>v+dp[i])), rn=res(pn), en=sse(rn);
-      if(isFinite(en)&&en<e){ conv=(e-en)<=1e-12*e; p=pn; r=rn; e=en; lam=Math.max(lam/10,1e-12); ok=true; break; }
+      if(isFinite(en)&&en<e){ conv=(e-en)<=1e-12*e; p=pn; r=rn; e=en; J=null; lam=Math.max(lam/10,1e-12); ok=true; break; }
       lam*=10;
     }
     if(!ok||conv) break;
   }
-  // covarianza aproximada
-  const J=jac(p,r), n=p.length, m=r.length;
-  const A=Array.from({length:n},()=>new Array(n).fill(0));
-  for(let i=0;i<m;i++) for(let a=0;a<n;a++) for(let b=0;b<n;b++) A[a][b]+=J[i][a]*J[i][b];
-  const C=m>n?inverse(A):null, s2=m>n?e/(m-n):NaN;
-  const se=C?C.map((row,i)=>Math.sqrt(Math.max(0,s2*row[i]))):p.map(()=>NaN);
-  return {p,sse:e,rms:Math.sqrt(e/m),se};
+  const capped=it===mx; if(!capped) it++;
+  // covarianza aproximada, con los parámetros libres (los que quedan en una cota no se estiman)
+  if(!J) J=jac(p,r);
+  const m=r.length, bnd=p.map((v,i)=>v<=lo[i]||v>=hi[i]), fr=p.map((_,i)=>i).filter(i=>!bnd[i]), nf=fr.length;
+  const A=fr.map(a=>fr.map(b=>J.reduce((s,row)=>s+row[a]*row[b],0)));
+  const C=m>nf?(nf?inverse(A):[]):null, s2=m>nf?e/(m-nf):NaN, cov=C?p.map(()=>p.map(()=>0)):null;
+  if(C) fr.forEach((a,i)=>fr.forEach((b,j)=>{ cov[a][b]=s2*C[i][j]; }));
+  const se=cov?cov.map((row,i)=>Math.sqrt(Math.max(0,row[i]))):p.map(()=>NaN);
+  return {p,sse:e,rms:Math.sqrt(e/m),se,cov,bnd,it,capped};
 }
 
-// Regresión lineal y = a + b·x (con opción de pasar por el origen)
+// Regresión lineal y = a + b·x (con opción de pasar por el origen), con sumas centradas
 function linfit(xs,ys,origin){
   const n=xs.length; if(n<(origin?1:2)) return null;
+  let mx=0,my=0; for(let i=0;i<n;i++){ mx+=xs[i]; my+=ys[i]; } mx/=n; my/=n;
+  let tss=0; for(let i=0;i<n;i++) tss+=(ys[i]-my)**2;
   if(origin){
     let sxy=0,sxx=0; for(let i=0;i<n;i++){ sxy+=xs[i]*ys[i]; sxx+=xs[i]*xs[i]; }
     const b=sxy/sxx; const rss=xs.reduce((a,x,i)=>a+(ys[i]-b*x)**2,0);
-    const syy=ys.reduce((a,y)=>a+y*y,0); // R² sin centrar, como en Excel con intersección = 0
-    return {a:0,b,r2:syy>0?1-rss/syy:1,rms:Math.sqrt(rss/n),n};
+    const syy=ys.reduce((a,y)=>a+y*y,0); // r2: R² sin centrar, como en Excel con intersección = 0; r2c: R² centrado (1 − RSS/TSS)
+    return {a:0,b,r2:syy>0?1-rss/syy:1,r2c:tss>0?1-rss/tss:1,rms:Math.sqrt(rss/n),n};
   }
-  let sx=0,sy=0,sxx=0,sxy=0;
-  for(let i=0;i<n;i++){ sx+=xs[i]; sy+=ys[i]; sxx+=xs[i]*xs[i]; sxy+=xs[i]*ys[i]; }
-  const b=(n*sxy-sx*sy)/(n*sxx-sx*sx), a=(sy-b*sx)/n;
-  const my=sy/n; let rss=0,tss=0;
-  for(let i=0;i<n;i++){ rss+=(ys[i]-a-b*xs[i])**2; tss+=(ys[i]-my)**2; }
-  return {a,b,r2:tss>0?1-rss/tss:1,rms:Math.sqrt(rss/n),n};
+  let sxx=0,sxy=0;
+  for(let i=0;i<n;i++){ sxx+=(xs[i]-mx)**2; sxy+=(xs[i]-mx)*(ys[i]-my); }
+  const b=sxy/sxx, a=my-b*mx;
+  let rss=0;
+  for(let i=0;i<n;i++) rss+=(ys[i]-a-b*xs[i])**2;
+  const r2=tss>0?1-rss/tss:1;
+  return {a,b,r2,r2c:r2,rms:Math.sqrt(rss/n),n};
 }
 
 /* ---------- Métodos de interpretación ---------- */
@@ -193,6 +293,8 @@ const TYPE={
 
 // Ajuste por curva tipo: s = A·f(B/t, forma). Parámetros en log.
 // pts: [{t (d), s (m)}]. fixShape: no ajustar la forma.
+// Además de A, B, sh, rms y se (de ln A, ln B y ln forma) devuelve cov, bnd, capped e it de lm, y seS = error estándar de ln S
+// (S ∝ B/A: var(ln S) = var(ln A) + var(ln B) − 2·cov(ln A, ln B)).
 function fitType(kind,pts,A0,B0,sh0,mode,fixShape){
   const f=TYPE[kind].f, ns=fixShape?0:sh0.length;
   const unpack=p=>({A:Math.exp(p[0]),B:Math.exp(p[1]),sh:sh0.map((v,i)=>i<ns?Math.exp(p[2+i]):v)});
@@ -201,18 +303,19 @@ function fitType(kind,pts,A0,B0,sh0,mode,fixShape){
   const lo=[-50,-50,...TYPE[kind].shape.slice(0,ns).map(s=>Math.log(s.min))];
   const hi=[50,50,...TYPE[kind].shape.slice(0,ns).map(s=>Math.log(s.max))];
   const r=lm(res,p0,{lo,hi});
-  const u=unpack(r.p);
+  const u=unpack(r.p), c=r.cov;
   const rms=Math.sqrt(pts.reduce((a,o)=>a+(o.s-u.A*f(u.B/o.t,u.sh))**2,0)/pts.length);
-  return {...u,rms,se:r.se};
+  return {...u,rms,se:r.se,cov:c,bnd:r.bnd,capped:r.capped,it:r.it,seS:c?Math.sqrt(Math.max(0,c[0][0]+c[1][1]-2*c[0][1])):NaN};
 }
 
-// De Glee: s = A·K0(r/L)
+// De Glee: s = A·K0(r/L). Cotas: ln A en [−50, 50] y L entre r_min/100 (K0 ≤ 5e-45 en todos los puntos)
+// y 1e6·r_max (K0 ≈ ln(2L/r) − γ: indistinguible de Thiem), para que L no desborde con datos que no decaen con r.
 function fitDeGlee(pts,A0,L0,mode){
   const res=p=>pts.map(o=>{ const m=Math.exp(p[0])*K0(o.r/Math.exp(p[1])); return mode==='log'?Math.log(o.s)-Math.log(Math.max(m,1e-300)):o.s-m; });
-  const r=lm(res,[Math.log(A0),Math.log(L0)]);
+  const rs=pts.map(o=>o.r), r=lm(res,[Math.log(A0),Math.log(L0)],{lo:[-50,Math.log(Math.min(...rs)/100)],hi:[50,Math.log(Math.max(...rs)*1e6)]});
   const A=Math.exp(r.p[0]), L=Math.exp(r.p[1]);
   const rms=Math.sqrt(pts.reduce((a,o)=>a+(o.s-A*K0(o.r/L))**2,0)/pts.length);
-  return {A,L,rms,se:r.se};
+  return {A,L,rms,se:r.se,cov:r.cov,bnd:r.bnd,capped:r.capped,it:r.it};
 }
 
 // Recta semilogarítmica s = a + b·log10(x)
