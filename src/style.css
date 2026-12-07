@@ -14,7 +14,7 @@ h1,h2,.big{font-family:"IBM Plex Sans Condensed","IBM Plex Sans",system-ui,sans-
 .top{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:end;justify-content:space-between;padding-top:clamp(16px,2.5vw,26px);padding-bottom:12px}
 h1{font-size:clamp(30px,4vw,44px);line-height:1.05;letter-spacing:-.02em;margin:0;font-weight:600}
 .sub{margin:6px 0 0;color:var(--mute);font-size:15px;max-width:60ch}
-.lang select{width:auto;min-height:44px}
+.lang{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}.lang label{margin:0}.lang select{width:auto;min-height:44px}
 nav.groups{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--line);scrollbar-width:thin}
 nav.groups button{flex:none;border:0;border-bottom:3px solid transparent;background:none;color:var(--mute);font:600 16px "IBM Plex Sans Condensed",sans-serif;padding:12px 14px 9px;min-height:46px;cursor:pointer;white-space:nowrap}
 nav.groups button[aria-pressed=true]{color:var(--ink);border-bottom-color:var(--blue)}

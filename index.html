@@ -25,7 +25,7 @@ h1,h2,.big{font-family:"IBM Plex Sans Condensed","IBM Plex Sans",system-ui,sans-
 .top{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:end;justify-content:space-between;padding-top:clamp(16px,2.5vw,26px);padding-bottom:12px}
 h1{font-size:clamp(30px,4vw,44px);line-height:1.05;letter-spacing:-.02em;margin:0;font-weight:600}
 .sub{margin:6px 0 0;color:var(--mute);font-size:15px;max-width:60ch}
-.lang select{width:auto;min-height:44px}
+.lang{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}.lang label{margin:0}.lang select{width:auto;min-height:44px}
 nav.groups{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--line);scrollbar-width:thin}
 nav.groups button{flex:none;border:0;border-bottom:3px solid transparent;background:none;color:var(--mute);font:600 16px "IBM Plex Sans Condensed",sans-serif;padding:12px 14px 9px;min-height:46px;cursor:pointer;white-space:nowrap}
 nav.groups button[aria-pressed=true]{color:var(--ink);border-bottom-color:var(--blue)}
@@ -182,6 +182,7 @@ svg text{font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:13px;fill:va
   <div class="lang">
     <label for="iLang" data-i18n="lang">Idioma</label>
     <select id="iLang"><option value="es">Español</option><option value="en">English</option><option value="pt">Português</option></select>
+    <button class="b" id="bTheme" type="button">Modo oscuro</button>
   </div>
 </header>
 <nav class="groups band" id="groups" data-i18n-aria="nav.group"></nav>
@@ -412,11 +413,11 @@ const I18N={
 'ax.sc':['Descenso corregido s′ (m)','Corrected drawdown s′ (m)','Rebaixamento corrigido s′ (m)'],
 'k.needD':['Ingrese el espesor saturado D para corregir los descensos.','Enter the saturated thickness D to correct the drawdowns.','Informe a espessura saturada D para corrigir os rebaixamentos.'],
 'k.sD':['El descenso máximo ({0} m) alcanza o supera {1} = {2} m, lo que es imposible: revise {1} o las unidades.','The maximum drawdown ({0} m) reaches or exceeds {1} = {2} m, which is impossible: check {1} or the units.','O rebaixamento máximo ({0} m) atinge ou supera {1} = {2} m, o que é impossível: revise {1} ou as unidades.'],
-'k.jline':['Tramo de {0} a {1} {2}. Pendiente Δs = {3} m por ciclo logarítmico; la recta corta s = 0 en t₀ = {4} {2}.','Interval from {0} to {1} {2}. Slope Δs = {3} m per log cycle; the line crosses s = 0 at t₀ = {4} {2}.','Trecho de {0} a {1} {2}. Inclinação Δs = {3} m por ciclo logarítmico; a reta corta s = 0 em t₀ = {4} {2}.'],
+'k.jline':['Tramo de {0} a {1} {2}. Pendiente {5} = {3} m {6}; la recta corta s = 0 en t₀ = {4} {2}.','Interval from {0} to {1} {2}. Slope {5} = {3} m {6}; the line crosses s = 0 at t₀ = {4} {2}.','Trecho de {0} a {1} {2}. Inclinação {5} = {3} m {6}; a reta corta s = 0 em t₀ = {4} {2}.'],
 'k.uok':['u en el primer punto del tramo = {0} < {1}: la aproximación de Jacob es válida.','u at the first point of the interval = {0} < {1}: the Jacob approximation is valid.','u no primeiro ponto do trecho = {0} < {1}: a aproximação de Jacob é válida.'],
 'k.ubad':['u en el primer punto del tramo = {0} ≥ {1}: la aproximación no vale en todo el tramo; corra la barra izquierda hacia tiempos mayores.','u at the first point of the interval = {0} ≥ {1}: the approximation does not hold over the whole interval; move the left bar to later times.','u no primeiro ponto do trecho = {0} ≥ {1}: a aproximação não vale em todo o trecho; mova a barra esquerda para tempos maiores.'],
 'k.deriv':['La derivada logarítmica (gris) se estabiliza en Δ{1}/2,3026 = {0} m cuando el flujo es radial.','The log-derivative (gray) levels off at Δ{1}/2.3026 = {0} m when flow is radial.','A derivada logarítmica (cinza) se estabiliza em Δ{1}/2,3026 = {0} m quando o fluxo é radial.'],
-'k.jlineC':['Tramo de {0} a {1} {2}. Pendiente Δs′ = {3} m por ciclo logarítmico; la recta corta s′ = 0 en t₀ = {4} {2}.','Interval from {0} to {1} {2}. Slope Δs′ = {3} m per log cycle; the line crosses s′ = 0 at t₀ = {4} {2}.','Trecho de {0} a {1} {2}. Inclinação Δs′ = {3} m por ciclo logarítmico; a reta corta s′ = 0 em t₀ = {4} {2}.'],
+'k.jlineC':['Tramo de {0} a {1} {2}. Pendiente {5} = {3} m {6}; la recta corta s′ = 0 en t₀ = {4} {2}.','Interval from {0} to {1} {2}. Slope {5} = {3} m {6}; the line crosses s′ = 0 at t₀ = {4} {2}.','Trecho de {0} a {1} {2}. Inclinação {5} = {3} m {6}; a reta corta s′ = 0 em t₀ = {4} {2}.'],
 'k.walton':['Curva r/L = {0}: L = r/(r/L) = {1} m y c = L²/T = {2} d.','Curve r/L = {0}: L = r/(r/L) = {1} m and c = L²/T = {2} d.','Curva r/L = {0}: L = r/(r/L) = {1} m e c = L²/T = {2} d.'],
 'k.seW':['Intervalo aproximado de ±1 error estándar (linealizado; el real es asimétrico y más amplio hacia L y c mayores): L de {0} a {1} m y c de {2} a {3} d.','Approximate ±1 standard error range (linearized; the true range is asymmetric and wider towards larger L and c): L from {0} to {1} m and c from {2} to {3} d.','Intervalo aproximado de ±1 erro padrão (linearizado; o real é assimétrico e mais amplo para L e c maiores): L de {0} a {1} m e c de {2} a {3} d.'],
 'k.seW0':['Los datos definen mal la forma de la curva: el error estándar de ln L o de ln c pasa de 1 (un factor e ≈ 2,7), así que L y c son muy inciertos y no se da un intervalo; revise el tramo ajustado o compare con Theis.','The data define the curve shape poorly: the standard error of ln L or ln c exceeds 1 (a factor e ≈ 2.7), so L and c are very uncertain and no range is given; check the fitted interval or compare with Theis.','Os dados definem mal a forma da curva: o erro padrão de ln L ou de ln c passa de 1 (um fator e ≈ 2,7), então L e c são muito incertos e não se dá um intervalo; revise o trecho ajustado ou compare com Theis.'],
@@ -428,12 +429,12 @@ const I18N={
 'k.seB0':['Los datos definen mal la forma de la curva: el error estándar de ln Sy o de ln B pasa de 1 (un factor e ≈ 2,7), así que Sy, B y 1/α son muy inciertos y no se da un intervalo; revise el tramo ajustado.','The data define the curve shape poorly: the standard error of ln Sy or ln B exceeds 1 (a factor e ≈ 2.7), so Sy, B and 1/α are very uncertain and no range is given; check the fitted interval.','Os dados definem mal a forma da curva: o erro padrão de ln Sy ou de ln B passa de 1 (um fator e ≈ 2,7), então Sy, B e 1/α são muito incertos e não se dá um intervalo; revise o trecho ajustado.'],
 'k.bB':['{0} quedó en el límite del ábaco ({1}): los datos no lo determinan, y Sy, B y 1/α no son confiables; revise el tramo ajustado o compare con Theis.','{0} ended on the limit of the type curves ({1}): the data do not determine it, and Sy, B and 1/α are not reliable; check the fitted interval or compare with Theis.','{0} ficou no limite do ábaco ({1}): os dados não o determinam, e Sy, B e 1/α não são confiáveis; revise o trecho ajustado ou compare com Theis.'],
 'k.bS':['Con r/B en el límite superior del ábaco los datos solo fijan S + Sy = {1}: S ({0}) no queda determinado; compare con Theis.','With r/B on the upper limit of the type curves the data only fix S + Sy = {1}: S ({0}) is not determined; compare with Theis.','Com r/B no limite superior do ábaco os dados só fixam S + Sy = {1}: S ({0}) não fica determinado; compare com Theis.'],
-'k.thiemfit':['Recta de mejor ajuste: Δs = {0} m por ciclo logarítmico; corta s = 0 en R = {1} m.','Best-fit line: Δs = {0} m per log cycle; it crosses s = 0 at R = {1} m.','Reta de melhor ajuste: Δs = {0} m por ciclo logarítmico; corta s = 0 em R = {1} m.'],
+'k.thiemfit':['Recta de mejor ajuste: {2} = {0} m {3}; corta s = 0 en R = {1} m.','Best-fit line: {2} = {0} m {3}; it crosses s = 0 at R = {1} m.','Reta de melhor ajuste: {2} = {0} m {3}; corta s = 0 em R = {1} m.'],
 'k.pairs':['Pares de puntos','Pairs of points','Pares de pontos'],
 'k.pairsr':['Pares de puntos a la misma distancia omitidos: {0} (con r₁ = r₂ la ecuación no da T).','Pairs of points at the same distance skipped: {0} (with r₁ = r₂ the equation gives no T).','Pares de pontos à mesma distância omitidos: {0} (com r₁ = r₂ a equação não dá T).'],
 'k.mean':['Promedio','Mean','Média'],
 'k.needt':['Ingrese el tiempo de la medición t para calcular S.','Enter the time of measurement t to compute S.','Informe o tempo da medição t para calcular S.'],
-'k.hjfit':['Recta de mejor ajuste: Δs = {0} m por ciclo logarítmico; corta s = 0 en r₀ = {1} m, y L = r₀/1,123.','Best-fit line: Δs = {0} m per log cycle; it crosses s = 0 at r₀ = {1} m, and L = r₀/1.123.','Reta de melhor ajuste: Δs = {0} m por ciclo logarítmico; corta s = 0 em r₀ = {1} m, e L = r₀/1,123.'],
+'k.hjfit':['Recta de mejor ajuste: {2} = {0} m {3}; corta s = 0 en r₀ = {1} m, y L = r₀/1,123.','Best-fit line: {2} = {0} m {3}; it crosses s = 0 at r₀ = {1} m, and L = r₀/1.123.','Reta de melhor ajuste: {2} = {0} m {3}; corta s = 0 em r₀ = {1} m, e L = r₀/1,123.'],
 'k.hjok':['r/L máximo de los puntos usados = {0}: {1}','Largest r/L among the points used = {0}: {1}','Maior r/L dos pontos usados = {0}: {1}'],
 'k.hjgood':['cumple r/L ≤ 0,05, la condición de Kruseman y de Ridder; la aproximación logarítmica vale y L y c se desvían menos de ~3 %.','it meets r/L ≤ 0.05, the Kruseman and de Ridder condition; the logarithmic approximation holds and L and c deviate by less than ~3 %.','cumpre r/L ≤ 0,05, a condição de Kruseman e de Ridder; a aproximação logarítmica vale e L e c se desviam menos de ~3 %.'],
 'k.hjwarn':['el descenso de la aproximación logarítmica tiene un error de ~1 % o menos (r/L < 0,16), pero L y c salen de prolongar la recta hasta s = 0 y pueden quedar sobrestimados hasta ~10 % y ~16 % (T, ~4 %); para L y c conviene r/L ≤ 0,05, o compare con De Glee.','the logarithmic approximation gives the drawdown within ~1 % (r/L < 0.16), but L and c come from extending the line to s = 0 and may be overestimated by up to ~10 % and ~16 % (T, ~4 %); for L and c keep r/L ≤ 0.05, or compare with De Glee.','o rebaixamento da aproximação logarítmica tem um erro de ~1 % ou menos (r/L < 0,16), mas L e c saem de prolongar a reta até s = 0 e podem ficar superestimados até ~10 % e ~16 % (T, ~4 %); para L e c convém r/L ≤ 0,05, ou compare com De Glee.'],
@@ -442,12 +443,12 @@ const I18N={
 'k.dgLhi':['L queda en su cota superior ({0} m, 10⁶ veces el r máximo): los descensos no disminuyen con la distancia como prevé De Glee, así que T, L y c no quedan determinados (T dependería de la cota).','L ends on its upper bound ({0} m, 10⁶ times the largest r): the drawdowns do not decrease with distance as De Glee predicts, so T, L and c are not determined (T would depend on the bound).','L fica no seu limite superior ({0} m, 10⁶ vezes o r máximo): os rebaixamentos não diminuem com a distância como prevê De Glee, então T, L e c não ficam determinados (T dependeria do limite).'],
 'k.dgbnd':['El ajuste quedó en el límite de los parámetros (A o L): los datos no siguen la curva de De Glee, y T, L y c no quedan determinados.','The fit ended on a parameter bound (A or L): the data do not follow the De Glee curve, and T, L and c are not determined.','O ajuste ficou no limite dos parâmetros (A ou L): os dados não seguem a curva de De Glee, e T, L e c não ficam determinados.'],
 'k.dgcap':['El ajuste no convergió en el máximo de iteraciones: los valores son aproximados.','The fit did not converge within the maximum number of iterations: the values are approximate.','O ajuste não convergiu no máximo de iterações: os valores são aproximados.'],
-'k.dup':['Recta de H₀² − h² contra ln r: pendiente {0} m² (Δ = {2} m² por ciclo logarítmico); corta 0 en R = {1} m.','Line of H₀² − h² against ln r: slope {0} m² (Δ = {2} m² per log cycle); it crosses 0 at R = {1} m.','Reta de H₀² − h² contra ln r: inclinação {0} m² (Δ = {2} m² por ciclo logarítmico); corta 0 em R = {1} m.'],
+'k.dup':['Recta de H₀² − h² contra ln r: pendiente {0} m²{2}; corta 0 en R = {1} m.','Line of H₀² − h² against ln r: slope {0} m²{2}; it crosses 0 at R = {1} m.','Reta de H₀² − h² contra ln r: inclinação {0} m²{2}; corta 0 em R = {1} m.'],
 'k.dupthiem':['Con Thiem sobre los descensos medidos: T = {0} m²/d y R = {1} m.','With Thiem on the measured drawdowns: T = {0} m²/d and R = {1} m.','Com Thiem sobre os rebaixamentos medidos: T = {0} m²/d e R = {1} m.'],
 'k.needH0':['Ingrese el espesor saturado inicial H₀.','Enter the initial saturated thickness H₀.','Informe a espessura saturada inicial H₀.'],
 'k.pred':['En el pozo (rw = {0} m): descenso de Thiem {1} m y de Dupuit {2} m; caudal específico {3} m³/h por metro.','At the well (rw = {0} m): Thiem drawdown {1} m and Dupuit {2} m; specific capacity {3} m³/h per metre.','No poço (rw = {0} m): rebaixamento de Thiem {1} m e de Dupuit {2} m; capacidade específica {3} m³/h por metro.'],
 'r.swr':['Descenso teórico en el pozo (rw = {0} m)','Theoretical drawdown in the well (rw = {0} m)','Rebaixamento teórico no poço (rw = {0} m)'],
-'k.rec':['Pendiente Δs′ = {0} m por ciclo logarítmico de t/t′, con t = tp + t′.','Slope Δs′ = {0} m per log cycle of t/t′, with t = tp + t′.','Inclinação Δs′ = {0} m por ciclo logarítmico de t/t′, com t = tp + t′.'],
+'k.rec':['Pendiente {1} = {0} m {2} de t/t′, con t = tp + t′.','Slope {1} = {0} m {2} of t/t′, with t = tp + t′.','Inclinação {1} = {0} m {2} de t/t′, com t = tp + t′.'],
 'k.recS':['La recta corta t/t′ = 1 en {0} m: S′/S = {1}.','The line meets t/t′ = 1 at {0} m: S′/S = {1}.','A reta corta t/t′ = 1 em {0} m: S′/S = {1}.'],
 'k.recnote':['La recuperación de Theis vale cuando u′ es pequeño (t′ grande). En acuíferos libres conviene usar solo los tiempos tardíos; en semiconfinados, solo si tp + t′ ≤ cS/20.','Theis recovery holds when u′ is small (large t′). In unconfined aquifers use only late times; in leaky aquifers, only if tp + t′ ≤ cS/20.','A recuperação de Theis vale quando u′ é pequeno (t′ grande). Em aquíferos livres convém usar só os tempos tardios; em semiconfinados, só se tp + t′ ≤ cS/20.'],
 'k.needr':['Ingrese la distancia r del piezómetro para ajustar la curva.','Enter the observation-well distance r to fit the curve.','Informe a distância r do piezômetro para ajustar a curva.'],
@@ -629,7 +630,7 @@ const I18N={
 'rp.data':['Datos','Data','Dados'],
 'rp.calc':['Cálculo','Calculation','Cálculo'],
 'rp.unused':['* punto no usado en el ajuste','* point not used in the fit','* ponto não usado no ajuste'],
-'rp.gen':['Ábacos generados a partir de las ecuaciones · Ensayos de bombeo','Type curves generated from the equations · Pumping tests','Curvas-tipo geradas a partir das equações · Ensaios de bombeamento'],
+'rp.gen':['Ensayos de bombeo','Pumping tests','Ensaios de bombeamento'],
 'rp.point':['Punto de observación','Observation point','Ponto de observação'],
 'rp.Q':['Caudal','Rate','Vazão'],
 'rp.range':['Tramo de ajuste','Fitted interval','Trecho de ajuste'],
@@ -689,6 +690,15 @@ const I18N={
 'e.solimg':['Pozo real e imagen (+ barrera, − recarga)','Real and image well (+ barrier, − recharge)','Poço real e imagem (+ barreira, − recarga)'],
 'e.line':['Recta inicial, sin efecto del borde','Early line, unaffected by the boundary','Reta inicial, sem efeito do contorno'],
 'k.line':['Recta ajustada, con X = {0}: {1} (R² = {2}).','Fitted line, with X = {0}: {1} (R² = {2}).','Reta ajustada, com X = {0}: {1} (R² = {2}).'],
+'k.percyc':['por ciclo logarítmico','per log cycle','por ciclo logarítmico'],
+'k.perln':['por unidad de logaritmo natural','per unit of natural logarithm','por unidade de logaritmo natural'],
+'k.xlnt':['ln t (t en {0})','ln t (t in {0})','ln t (t em {0})'],
+'k.derivln':['La derivada logarítmica (gris) se estabiliza en la pendiente b = {0} m cuando el flujo es radial.','The log-derivative (gray) levels off at the slope b = {0} m when flow is radial.','A derivada logarítmica (cinza) se estabiliza na inclinação b = {0} m quando o fluxo é radial.'],
+'o.lg':['Logaritmo de las rectas de ajuste','Logarithm of the fitted lines','Logaritmo das retas de ajuste'],
+'o.lg.ln':['Natural (ln)','Natural (ln)','Natural (ln)'],
+'o.lg.10':['Decimal (log₁₀)','Decimal (log₁₀)','Decimal (log₁₀)'],
+'th.dark':['Modo oscuro','Dark mode','Modo escuro'],
+'th.light':['Modo claro','Light mode','Modo claro'],
 'k.xlogt':['log t (t en {0})','log t (t in {0})','log t (t em {0})'],
 'k.xlogr':['log r (r en m)','log r (r in m)','log r (r em m)'],
 'k.xlnr':['ln r (r en m)','ln r (r in m)','ln r (r em m)'],
@@ -700,17 +710,17 @@ const I18N={
 'e.fit':['Ajuste automático por mínimos cuadrados','Automatic least-squares fit','Ajuste automático por mínimos quadrados'],
 
 'x.theis':['Theis (1935) resolvió la ecuación del flujo transitorio hacia un pozo que bombea un acuífero confinado. Los descensos s se grafican contra el tiempo t en papel log-log y se superponen, sin rotar los ejes, a la curva tipo W(u) contra 1/u. En un punto de ajuste cualquiera se leen W, 1/u, s y t, y con ellos se despejan T y S. El ajuste automático busca la posición de la curva que minimiza los residuos.','Theis (1935) solved the equation of transient flow to a well pumping a confined aquifer. Drawdowns s are plotted against time t on log-log paper and laid over the type curve W(u) versus 1/u, keeping the axes parallel. At any match point W, 1/u, s and t are read, and T and S follow from them. The automatic fit looks for the position of the curve that minimizes the residuals.','Theis (1935) resolveu a equação do fluxo transitório para um poço que bombeia um aquífero confinado. Os rebaixamentos s são plotados contra o tempo t em papel log-log e sobrepostos, sem girar os eixos, à curva-tipo W(u) contra 1/u. Num ponto de ajuste qualquer leem-se W, 1/u, s e t, e com eles se calculam T e S. O ajuste automático procura a posição da curva que minimiza os resíduos.'],
-'x.jacob':['Cooper y Jacob (1946) observaron que, cuando u es pequeño, W(u) ≈ −0,5772 − ln u, de modo que el descenso crece en línea recta con el logaritmo del tiempo. En papel semilogarítmico (t en escala logarítmica) se traza la recta por los datos con u pequeño: su pendiente Δs por ciclo logarítmico da T, y el tiempo t₀ en que corta s = 0 da S.','Cooper and Jacob (1946) noticed that, when u is small, W(u) ≈ −0.5772 − ln u, so drawdown grows linearly with the logarithm of time. On semi-log paper (t on the log scale) a straight line is drawn through the data with small u: its slope Δs per log cycle gives T, and the time t₀ where it crosses s = 0 gives S.','Cooper e Jacob (1946) observaram que, quando u é pequeno, W(u) ≈ −0,5772 − ln u, de modo que o rebaixamento cresce linearmente com o logaritmo do tempo. Em papel semilogarítmico (t em escala logarítmica) traça-se a reta pelos dados com u pequeno: sua inclinação Δs por ciclo logarítmico dá T, e o tempo t₀ em que corta s = 0 dá S.'],
-'x.thiem':['En régimen permanente el mismo caudal atraviesa cualquier cilindro alrededor del pozo: Q = 2πrT·dh/dr. Integrando entre dos distancias se obtiene la ecuación de Thiem (1906). Con dos o más piezómetros, los descensos forman una recta contra log r; su pendiente Δs por ciclo logarítmico da T, y la distancia a la que corta s = 0 es el radio de influencia R.','At steady state the same flow crosses every cylinder around the well: Q = 2πrT·dh/dr. Integrating between two distances gives the Thiem (1906) equation. With two or more observation wells, drawdowns plot as a straight line against log r; its slope Δs per log cycle gives T, and the distance where it crosses s = 0 is the radius of influence R.','Em regime permanente a mesma vazão atravessa qualquer cilindro em torno do poço: Q = 2πrT·dh/dr. Integrando entre duas distâncias obtém-se a equação de Thiem (1906). Com dois ou mais piezômetros, os rebaixamentos formam uma reta contra log r; sua inclinação Δs por ciclo logarítmico dá T, e a distância em que corta s = 0 é o raio de influência R.'],
-'x.jdist':['Es la aproximación de Cooper-Jacob aplicada en el espacio: con varios piezómetros leídos en un mismo tiempo t, los descensos forman una recta contra el logaritmo de la distancia. La pendiente Δs por ciclo logarítmico de r da T, y la distancia r₀ en que la recta corta s = 0 da S.','It is the Cooper-Jacob approximation applied in space: with several observation wells read at the same time t, drawdowns plot as a straight line against the logarithm of distance. The slope Δs per log cycle of r gives T, and the distance r₀ where the line crosses s = 0 gives S.','É a aproximação de Cooper-Jacob aplicada no espaço: com vários piezômetros lidos no mesmo tempo t, os rebaixamentos formam uma reta contra o logaritmo da distância. A inclinação Δs por ciclo logarítmico de r dá T, e a distância r₀ em que a reta corta s = 0 dá S.'],
+'x.jacob':['Cooper y Jacob (1946) observaron que, cuando u es pequeño, W(u) ≈ −0,5772 − ln u, de modo que el descenso crece en línea recta con el logaritmo del tiempo. En papel semilogarítmico (t en escala logarítmica) se traza la recta por los datos con u pequeño: su pendiente da T, y el tiempo t₀ en que corta s = 0 da S.','Cooper and Jacob (1946) noticed that, when u is small, W(u) ≈ −0.5772 − ln u, so drawdown grows linearly with the logarithm of time. On semi-log paper (t on the log scale) a straight line is drawn through the data with small u: its slope gives T, and the time t₀ where it crosses s = 0 gives S.','Cooper e Jacob (1946) observaram que, quando u é pequeno, W(u) ≈ −0,5772 − ln u, de modo que o rebaixamento cresce linearmente com o logaritmo do tempo. Em papel semilogarítmico (t em escala logarítmica) traça-se a reta pelos dados com u pequeno: sua inclinação dá T, e o tempo t₀ em que corta s = 0 dá S.'],
+'x.thiem':['En régimen permanente el mismo caudal atraviesa cualquier cilindro alrededor del pozo: Q = 2πrT·dh/dr. Integrando entre dos distancias se obtiene la ecuación de Thiem (1906). Con dos o más piezómetros, los descensos forman una recta contra el logaritmo de r; su pendiente da T, y la distancia a la que corta s = 0 es el radio de influencia R.','At steady state the same flow crosses every cylinder around the well: Q = 2πrT·dh/dr. Integrating between two distances gives the Thiem (1906) equation. With two or more observation wells, drawdowns plot as a straight line against the logarithm of r; its slope gives T, and the distance where it crosses s = 0 is the radius of influence R.','Em regime permanente a mesma vazão atravessa qualquer cilindro em torno do poço: Q = 2πrT·dh/dr. Integrando entre duas distâncias obtém-se a equação de Thiem (1906). Com dois ou mais piezômetros, os rebaixamentos formam uma reta contra o logaritmo de r; sua inclinação dá T, e a distância em que corta s = 0 é o raio de influência R.'],
+'x.jdist':['Es la aproximación de Cooper-Jacob aplicada en el espacio: con varios piezómetros leídos en un mismo tiempo t, los descensos forman una recta contra el logaritmo de la distancia. La pendiente da T, y la distancia r₀ en que la recta corta s = 0 da S.','It is the Cooper-Jacob approximation applied in space: with several observation wells read at the same time t, drawdowns plot as a straight line against the logarithm of distance. The slope gives T, and the distance r₀ where the line crosses s = 0 gives S.','É a aproximação de Cooper-Jacob aplicada no espaço: com vários piezômetros lidos no mesmo tempo t, os rebaixamentos formam uma reta contra o logaritmo da distância. A inclinação dá T, e a distância r₀ em que a reta corta s = 0 dá S.'],
 'x.walton':['Hantush y Jacob (1955) resolvieron el flujo transitorio en un acuífero semiconfinado que recibe goteo vertical a través del acuitardo, y Walton (1962) presentó la solución como una familia de curvas tipo W(u, r/L), una para cada r/L. Al principio las curvas siguen a Theis; después se aplanan porque el goteo aporta una parte creciente del caudal, hasta llegar al régimen permanente. Los datos se superponen a la familia: la curva que coincide da r/L y el punto de ajuste da T, S y el factor de goteo L.','Hantush and Jacob (1955) solved transient flow in a leaky aquifer receiving vertical leakage through the aquitard, and Walton (1962) presented the solution as a family of type curves W(u, r/L), one for each r/L. The curves first follow Theis; then they flatten because leakage supplies a growing share of the rate, until steady state is reached. The data are laid over the family: the matching curve gives r/L and the match point gives T, S and the leakage factor L.','Hantush e Jacob (1955) resolveram o fluxo transitório num aquífero semiconfinado que recebe drenança vertical através do aquitarde, e Walton (1962) apresentou a solução como uma família de curvas-tipo W(u, r/L), uma para cada r/L. No início as curvas seguem Theis; depois se achatam porque a drenança fornece uma parcela crescente da vazão, até atingir o regime permanente. Os dados são sobrepostos à família: a curva coincidente dá r/L e o ponto de ajuste dá T, S e o fator de drenança L.'],
-'x.hj':['En régimen permanente el descenso en un acuífero semiconfinado es s = Q/(2πT)·K₀(r/L). Cuando r/L es pequeño, K₀(r/L) ≈ ln(1,123·L/r) y los descensos de varios piezómetros forman una recta contra log r, como en Thiem. La pendiente da T; la distancia r₀ en que la recta corta s = 0 da L = r₀/1,123, y con L se obtiene la resistencia hidráulica c del acuitardo.','At steady state the drawdown in a leaky aquifer is s = Q/(2πT)·K₀(r/L). When r/L is small, K₀(r/L) ≈ ln(1.123·L/r) and the drawdowns of several observation wells plot as a straight line against log r, as in Thiem. The slope gives T; the distance r₀ where the line crosses s = 0 gives L = r₀/1.123, and L gives the hydraulic resistance c of the aquitard.','Em regime permanente o rebaixamento num aquífero semiconfinado é s = Q/(2πT)·K₀(r/L). Quando r/L é pequeno, K₀(r/L) ≈ ln(1,123·L/r) e os rebaixamentos de vários piezômetros formam uma reta contra log r, como em Thiem. A inclinação dá T; a distância r₀ em que a reta corta s = 0 dá L = r₀/1,123, e com L obtém-se a resistência hidráulica c do aquitarde.'],
+'x.hj':['En régimen permanente el descenso en un acuífero semiconfinado es s = Q/(2πT)·K₀(r/L). Cuando r/L es pequeño, K₀(r/L) ≈ ln(1,123·L/r) y los descensos de varios piezómetros forman una recta contra el logaritmo de r, como en Thiem. La pendiente da T; la distancia r₀ en que la recta corta s = 0 da L = r₀/1,123, y con L se obtiene la resistencia hidráulica c del acuitardo.','At steady state the drawdown in a leaky aquifer is s = Q/(2πT)·K₀(r/L). When r/L is small, K₀(r/L) ≈ ln(1.123·L/r) and the drawdowns of several observation wells plot as a straight line against the logarithm of r, as in Thiem. The slope gives T; the distance r₀ where the line crosses s = 0 gives L = r₀/1.123, and L gives the hydraulic resistance c of the aquitard.','Em regime permanente o rebaixamento num aquífero semiconfinado é s = Q/(2πT)·K₀(r/L). Quando r/L é pequeno, K₀(r/L) ≈ ln(1,123·L/r) e os rebaixamentos de vários piezômetros formam uma reta contra o logaritmo de r, como em Thiem. A inclinação dá T; a distância r₀ em que a reta corta s = 0 dá L = r₀/1,123, e com L obtém-se a resistência hidráulica c do aquitarde.'],
 'x.deglee':['De Glee (1930) obtuvo la solución de régimen permanente s = Q/(2πT)·K₀(r/L) sin aproximaciones. Los descensos estabilizados de los piezómetros se grafican contra r en papel log-log y se superponen a la curva K₀(r/L) contra r/L; del punto de ajuste salen T y L, y de L la resistencia c del acuitardo. Vale también cuando r/L es grande y la recta de Hantush-Jacob ya no sirve.','De Glee (1930) obtained the steady-state solution s = Q/(2πT)·K₀(r/L) without approximations. The stabilized drawdowns of the observation wells are plotted against r on log-log paper and laid over the curve K₀(r/L) versus r/L; the match point gives T and L, and L gives the aquitard resistance c. It also holds when r/L is large and the Hantush-Jacob line no longer applies.','De Glee (1930) obteve a solução de regime permanente s = Q/(2πT)·K₀(r/L) sem aproximações. Os rebaixamentos estabilizados dos piezômetros são plotados contra r em papel log-log e sobrepostos à curva K₀(r/L) contra r/L; o ponto de ajuste dá T e L, e L dá a resistência c do aquitarde. Vale também quando r/L é grande e a reta de Hantush-Jacob já não serve.'],
 'x.theisL':['En un acuífero libre el espesor saturado disminuye cerca del pozo y la transmisividad deja de ser constante. Jacob (1944) propuso corregir los descensos con s′ = s − s²/(2D): s′ es el descenso que tendría un acuífero confinado equivalente de espesor D. Los descensos corregidos se analizan con la curva de Theis, igual que en un acuífero confinado.','In an unconfined aquifer the saturated thickness decreases near the well and the transmissivity is no longer constant. Jacob (1944) proposed correcting the drawdowns with s′ = s − s²/(2D): s′ is the drawdown of an equivalent confined aquifer of thickness D. The corrected drawdowns are analysed with the Theis curve, as for a confined aquifer.','Num aquífero livre a espessura saturada diminui perto do poço e a transmissividade deixa de ser constante. Jacob (1944) propôs corrigir os rebaixamentos com s′ = s − s²/(2D): s′ é o rebaixamento de um aquífero confinado equivalente de espessura D. Os rebaixamentos corrigidos são analisados com a curva de Theis, como num aquífero confinado.'],
-'x.jacobL':['Es el método de Cooper-Jacob aplicado a los descensos corregidos por desaturación, s′ = s − s²/(2D) (Jacob, 1944). La pendiente de la recta de s′ contra log t da T y su intersección con s′ = 0 da el coeficiente de almacenamiento.','It is the Cooper-Jacob method applied to the drawdowns corrected for dewatering, s′ = s − s²/(2D) (Jacob, 1944). The slope of the line of s′ against log t gives T and its intercept with s′ = 0 gives the storage coefficient.','É o método de Cooper-Jacob aplicado aos rebaixamentos corrigidos pela dessaturação, s′ = s − s²/(2D) (Jacob, 1944). A inclinação da reta de s′ contra log t dá T e sua interseção com s′ = 0 dá o coeficiente de armazenamento.'],
+'x.jacobL':['Es el método de Cooper-Jacob aplicado a los descensos corregidos por desaturación, s′ = s − s²/(2D) (Jacob, 1944). La pendiente de la recta de s′ contra el logaritmo de t da T y su intersección con s′ = 0 da el coeficiente de almacenamiento.','It is the Cooper-Jacob method applied to the drawdowns corrected for dewatering, s′ = s − s²/(2D) (Jacob, 1944). The slope of the line of s′ against the logarithm of t gives T and its intercept with s′ = 0 gives the storage coefficient.','É o método de Cooper-Jacob aplicado aos rebaixamentos corrigidos pela dessaturação, s′ = s − s²/(2D) (Jacob, 1944). A inclinação da reta de s′ contra o logaritmo de t dá T e sua interseção com s′ = 0 dá o coeficiente de armazenamento.'],
 'x.boulton':['En un acuífero libre la curva de descensos tiene tres tramos. Al principio el agua sale por compresibilidad, con el coeficiente S (curvas A); después empieza el drenaje diferido de la zona que se desatura y los descensos casi se estabilizan; al final el aporte corresponde al rendimiento específico Sy (curvas B). Boulton (1963) representó ese retardo con un índice 1/α. En el método clásico los datos tempranos se ajustan a una curva A y los tardíos a la curva B del mismo r/B; aquí se ajusta la solución completa, que da T, S, Sy y el factor de drenaje B.','In an unconfined aquifer the drawdown curve has three segments. Early on water is released by compressibility, with coefficient S (A curves); then delayed drainage of the dewatering zone begins and drawdowns almost level off; finally the yield corresponds to the specific yield Sy (B curves). Boulton (1963) represented this delay with an index 1/α. In the classic method early data are matched to an A curve and late data to the B curve with the same r/B; here the full solution is fitted, giving T, S, Sy and the drainage factor B.','Num aquífero livre a curva de rebaixamentos tem três trechos. No início a água é liberada por compressibilidade, com o coeficiente S (curvas A); depois começa a drenagem retardada da zona que se dessatura e os rebaixamentos quase se estabilizam; no final o aporte corresponde ao rendimento específico Sy (curvas B). Boulton (1963) representou esse atraso com um índice 1/α. No método clássico os dados iniciais se ajustam a uma curva A e os tardios à curva B do mesmo r/B; aqui se ajusta a solução completa, que dá T, S, Sy e o fator de drenagem B.'],
-'x.dupuit':['En un acuífero libre en régimen permanente, con las hipótesis de Dupuit el caudal que atraviesa un cilindro de radio r es Q = 2πrK·h·dh/dr. Integrando entre dos distancias se obtiene la ecuación de Thiem-Dupuit, lineal en h². La recta de H₀² − h² contra ln r da K con su pendiente, y R donde corta cero. En el gráfico, contra log r, Δ es lo que baja H₀² − h² en un ciclo logarítmico, y K = 2,303·Q/(π·Δ).','In an unconfined aquifer at steady state, with the Dupuit assumptions the flow through a cylinder of radius r is Q = 2πrK·h·dh/dr. Integrating between two distances gives the Thiem-Dupuit equation, linear in h². The line of H₀² − h² against ln r gives K from its slope and R where it crosses zero. On the chart, against log r, Δ is the drop of H₀² − h² over one log cycle, and K = 2.303·Q/(π·Δ).','Num aquífero livre em regime permanente, com as hipóteses de Dupuit a vazão que atravessa um cilindro de raio r é Q = 2πrK·h·dh/dr. Integrando entre duas distâncias obtém-se a equação de Thiem-Dupuit, linear em h². A reta de H₀² − h² contra ln r dá K pela inclinação e R onde corta zero. No gráfico, contra log r, Δ é o quanto H₀² − h² cai em um ciclo logarítmico, e K = 2,303·Q/(π·Δ).'],
-'x.recline':['Al detener el bombeo, el ascenso se calcula superponiendo el bombeo, que se supone continúa, y una inyección del mismo caudal Q que empieza en ese momento. Cuando t′ es grande ambos términos admiten la aproximación logarítmica, y el descenso residual s′ queda proporcional a log(t/t′). En la gráfica de s′ contra t/t′ (escala logarítmica) la pendiente Δs′ por ciclo da T. Si S′ = S la recta pasa por s′ = 0 en t/t′ = 1; la recta libre permite estimar S′/S.','When pumping stops, the recovery is computed by superposing the pumping, assumed to continue, and an injection of the same rate Q starting at that moment. When t′ is large both terms take the logarithmic approximation, and the residual drawdown s′ becomes proportional to log(t/t′). On the plot of s′ against t/t′ (log scale) the slope Δs′ per cycle gives T. If S′ = S the line passes through s′ = 0 at t/t′ = 1; the free line allows S′/S to be estimated.','Ao parar o bombeamento, a recuperação é calculada superpondo o bombeamento, que se supõe continuar, e uma injeção da mesma vazão Q que começa nesse instante. Quando t′ é grande ambos os termos admitem a aproximação logarítmica, e o rebaixamento residual s′ fica proporcional a log(t/t′). No gráfico de s′ contra t/t′ (escala logarítmica) a inclinação Δs′ por ciclo dá T. Se S′ = S a reta passa por s′ = 0 em t/t′ = 1; a reta livre permite estimar S′/S.'],
+'x.dupuit':['En un acuífero libre en régimen permanente, con las hipótesis de Dupuit el caudal que atraviesa un cilindro de radio r es Q = 2πrK·h·dh/dr. Integrando entre dos distancias se obtiene la ecuación de Thiem-Dupuit, lineal en h². La recta de H₀² − h² contra ln r da K con su pendiente, y R donde corta cero. En el gráfico, Δ es lo que baja H₀² − h² por unidad de ln r, o por ciclo logarítmico si se elige el logaritmo decimal.','In an unconfined aquifer at steady state, with the Dupuit assumptions the flow through a cylinder of radius r is Q = 2πrK·h·dh/dr. Integrating between two distances gives the Thiem-Dupuit equation, linear in h². The line of H₀² − h² against ln r gives K from its slope and R where it crosses zero. On the chart, Δ is the drop of H₀² − h² per unit of ln r, or per log cycle if the decimal logarithm is chosen.','Num aquífero livre em regime permanente, com as hipóteses de Dupuit a vazão que atravessa um cilindro de raio r é Q = 2πrK·h·dh/dr. Integrando entre duas distâncias obtém-se a equação de Thiem-Dupuit, linear em h². A reta de H₀² − h² contra ln r dá K pela inclinação e R onde corta zero. No gráfico, Δ é o quanto H₀² − h² cai por unidade de ln r, ou por ciclo logarítmico se for escolhido o logaritmo decimal.'],
+'x.recline':['Al detener el bombeo, el ascenso se calcula superponiendo el bombeo, que se supone continúa, y una inyección del mismo caudal Q que empieza en ese momento. Cuando t′ es grande ambos términos admiten la aproximación logarítmica, y el descenso residual s′ queda proporcional al logaritmo de t/t′. En la gráfica de s′ contra t/t′ (escala logarítmica) la pendiente da T. Si S′ = S la recta pasa por s′ = 0 en t/t′ = 1; la recta libre permite estimar S′/S.','When pumping stops, the recovery is computed by superposing the pumping, assumed to continue, and an injection of the same rate Q starting at that moment. When t′ is large both terms take the logarithmic approximation, and the residual drawdown s′ becomes proportional to the logarithm of t/t′. On the plot of s′ against t/t′ (log scale) the slope gives T. If S′ = S the line passes through s′ = 0 at t/t′ = 1; the free line allows S′/S to be estimated.','Ao parar o bombeamento, a recuperação é calculada superpondo o bombeamento, que se supõe continuar, e uma injeção da mesma vazão Q que começa nesse instante. Quando t′ é grande ambos os termos admitem a aproximação logarítmica, e o rebaixamento residual s′ fica proporcional ao logaritmo de t/t′. No gráfico de s′ contra t/t′ (escala logarítmica) a inclinação dá T. Se S′ = S a reta passa por s′ = 0 em t/t′ = 1; a reta livre permite estimar S′/S.'],
 'x.reccurve':['En lugar de la recta se ajusta la curva completa de recuperación, también por superposición de bombeo e inyección, pero con las funciones de pozo sin aproximar: W(u) de Theis o, si se considera el goteo, W(u, r/L) de Hantush. Así se aprovechan también los primeros datos de la recuperación, donde la aproximación logarítmica no vale. T, S y, con goteo, r/L se ajustan por mínimos cuadrados.','Instead of the straight line, the whole recovery curve is fitted, again by superposing pumping and injection, but with the exact well functions: Theis W(u) or, with leakage, Hantush W(u, r/L). This also uses the early recovery data, where the logarithmic approximation does not hold. T, S and, with leakage, r/L are fitted by least squares.','Em vez da reta ajusta-se a curva completa de recuperação, também por superposição de bombeamento e injeção, mas com as funções de poço sem aproximação: W(u) de Theis ou, com drenança, W(u, r/L) de Hantush. Assim também se aproveitam os primeiros dados da recuperação, onde a aproximação logarítmica não vale. T, S e, com drenança, r/L são ajustados por mínimos quadrados.'],
 'x.hb':['En el ensayo escalonado el caudal se aumenta en escalones de igual duración. Jacob (1947) expresó el descenso en el pozo como sw = BQ + CQ²: el término lineal reúne la pérdida del acuífero y las pérdidas lineales del pozo, y el cuadrático las pérdidas por flujo turbulento. En el método de Hantush-Bierschenk cada escalón se extrapola con la curva de superposición de Jacob de los incrementos de caudal hasta ese escalón (Hantush, 1964), que en el primero es una recta semilogarítmica, y el incremento Δs se lee a un mismo Δt desde el inicio de cada escalón. Los descensos acumulados sw divididos por Q forman una recta contra Q, de ordenada B y pendiente C; B corresponde a t = Δt y crece con el tiempo de bombeo. Rorabaugh (1953) generalizó el exponente: sw = BQ + CQᴾ.','In a step-drawdown test the rate is increased in steps of equal duration. Jacob (1947) expressed the drawdown in the well as sw = BQ + CQ²: the linear term gathers the aquifer loss and the linear well losses, and the quadratic term the losses from turbulent flow. In the Hantush-Bierschenk method each step is extrapolated with the Jacob superposition curve of the rate increments up to that step (Hantush, 1964), a semi-log straight line for the first one, and the increment Δs is read at the same Δt from the start of each step. The cumulative drawdowns sw divided by Q plot as a straight line against Q, with intercept B and slope C; B holds for t = Δt and grows with pumping time. Rorabaugh (1953) generalized the exponent: sw = BQ + CQᴾ.','No ensaio escalonado a vazão é aumentada em degraus de igual duração. Jacob (1947) expressou o rebaixamento no poço como sw = BQ + CQ²: o termo linear reúne a perda do aquífero e as perdas lineares do poço, e o quadrático as perdas por fluxo turbulento. No método de Hantush-Bierschenk cada degrau é extrapolado com a curva de superposição de Jacob dos incrementos de vazão até esse degrau (Hantush, 1964), que no primeiro é uma reta semilogarítmica, e o incremento Δs é lido no mesmo Δt a partir do início de cada degrau. Os rebaixamentos acumulados sw divididos por Q formam uma reta contra Q, com ordenada B e inclinação C; B corresponde a t = Δt e cresce com o tempo de bombeamento. Rorabaugh (1953) generalizou o expoente: sw = BQ + CQᴾ.'],
 'x.sim':['La ecuación del flujo es lineal: el descenso que producen varios pozos es la suma de los descensos de cada uno, calculados con Theis. Un borde recto se reemplaza por pozos imagen ubicados en forma simétrica respecto del borde: si es una barrera impermeable, el pozo imagen bombea el mismo caudal; si es un borde de recarga, inyecta ese caudal. El simulador calcula el descenso en cualquier punto y el caudal necesario para lograr un descenso objetivo.','The flow equation is linear: the drawdown produced by several wells is the sum of the drawdowns of each one, computed with Theis. A straight boundary is replaced by image wells placed symmetrically across it: for an impermeable barrier the image well pumps the same rate; for a recharge boundary it injects that rate. The simulator computes the drawdown at any point and the rate needed to reach a target drawdown.','A equação do fluxo é linear: o rebaixamento produzido por vários poços é a soma dos rebaixamentos de cada um, calculados com Theis. Um contorno reto é substituído por poços imagem situados simetricamente em relação ao contorno: se é uma barreira impermeável, o poço imagem bombeia a mesma vazão; se é um contorno de recarga, injeta essa vazão. O simulador calcula o rebaixamento em qualquer ponto e a vazão necessária para atingir um rebaixamento alvo.'],
@@ -1828,6 +1838,11 @@ const nfmt=v=>{ const s=String(+(+v).toPrecision(10)); return st.lang==='en'?s:s
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const tickLog=k=>k>=-2&&k<=3?fmt(10**k,Math.max(0,-k)):'10'+sup(k);
 const LN10=Math.LN10, PI=Math.PI;
+// Logaritmo de las rectas de ajuste: natural (por omisión) o decimal. Las rectas se ajustan contra log10 (b = pendiente por ciclo);
+// con ln la pendiente que se muestra es b/ln 10 (lgk) y la ordenada no cambia (X = 0 en el mismo punto)
+const L10=()=>st.opt.lg==='10', lgk=()=>L10()?1:LN10, lgB=()=>L10()?10:Math.E, per=()=>tr(L10()?'k.percyc':'k.perln');
+// Rótulo del triángulo de pendiente, con el R² de la recta debajo
+const slopeT=(x,y,anchor,lab,r2)=>`<text x="${x}" y="${y}" class="ttl" text-anchor="${anchor}">${lab}${L10()?'':' · Δln = 1'}${isFinite(r2)?`<tspan x="${x}" dy="17">R² = ${fmt(r2,4)}</tspan>`:''}</text>`;
 // Mínimo y máximo de un arreglo sin Math.min(...a): con más de ~120 000 valores (un registrador) la llamada desbordaba la pila
 const minOf=a=>{ let m=Infinity; for(const v of a){ if(v!==v) return NaN; if(v<m) m=v; } return m; }, maxOf=a=>{ let m=-Infinity; for(const v of a){ if(v!==v) return NaN; if(v>m) m=v; } return m; };
 
@@ -1868,7 +1883,7 @@ function fromExample(key,ex){
   return {exid:ex.id,T:n(d.T),S:n(d.S),t:n(d.t),rw:n(d.rw),bnd:d.bnd,bx:n(d.bx),target:n(d.target),wells:txt(d.wells),pts:txt(d.pts),m:{}};
 }
 function fresh(lang){
-  st={v:3,lang:lang||'es',info:{proj:'',site:'',wellP:'',date:'',author:''},group:'conf',method:'theis',gm:{},opt:{res:'s',ulim:'0.01',inv:true,deriv:true,fix:false,origin:true,leaky:true,view:'abaco'},fs:{type:'const',np:3,durh:24,ns:4,sdur:120,npts:5},ds:{}};
+  st={v:3,lang:lang||'es',info:{proj:'',site:'',wellP:'',date:'',author:''},group:'conf',method:'theis',gm:{},opt:{res:'s',ulim:'0.01',lg:'ln',theme:'auto',inv:false,deriv:true,fix:false,origin:true,leaky:true,view:'abaco'},fs:{type:'const',np:3,durh:24,ns:4,sdur:120,npts:5},ds:{}};
   for(const k in DSTYPE) st.ds[k]=fromExample(k,EXAMPLES[k][0]);
   return st;
 }
@@ -1879,6 +1894,9 @@ function fresh(lang){
 // pozo activo, los puntos excluidos, los tramos (dos tiempos positivos crecientes), t* y la forma se validan
 function adopt(j,lang){
   const base=fresh(LI[j.lang]!==undefined?j.lang:lang); st={...base,...j,opt:{...base.opt,...j.opt},fs:{...base.fs,...j.fs},info:{...base.info,...j.info},ds:{...base.ds,...j.ds}};
+  // estados anteriores a la opción de logaritmo: pasan al eje de descensos hacia arriba (el valor por omisión actual)
+  if(!j.opt||j.opt.lg===undefined) st.opt.inv=false;
+  if(st.opt.lg!=='10') st.opt.lg='ln'; if(!['auto','light','dark'].includes(st.opt.theme)) st.opt.theme='auto';
   if(LI[st.lang]===undefined) st.lang=base.lang; if(!METHODS[st.method]) st.method='theis'; st.group=(GROUPS.find(g=>g.m.includes(st.method))||GROUPS[0]).k;
   const str=v=>typeof v==='string'||typeof v==='number', pos=v=>typeof v==='number'&&v>0&&v<Infinity, obj=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
   const fm=h=>{ if(!Array.isArray(h.off)) h.off=[]; if(!obj(h.m)) h.m={}; for(const k in h.m){ const m=h.m[k]; if(!obj(m)){ delete h.m[k]; continue; }
@@ -2392,13 +2410,13 @@ K.jacob={
     if(j){
       const sAt=t=>j.a+j.b*Math.log10(t/tf(ds)), ta=10**x0, tb=10**x1;
       if(st.opt.deriv) g+=`<line class="dvl" x1="${F.X(m.rg[0])}" x2="${F.X(m.rg[1])}" y1="${F.Y(j.b/LN10)}" y2="${F.Y(j.b/LN10)}"/>`;
-      g+=`<line class="cv" x1="${F.X(ta)}" y1="${F.Y(sAt(ta))}" x2="${F.X(tb)}" y2="${F.Y(sAt(tb))}"/>`;
+      g+=`<line class="cv ln" x1="${F.X(ta)}" y1="${F.Y(sAt(ta))}" x2="${F.X(tb)}" y2="${F.Y(sAt(tb))}"/>`;
       const t0=j.t0*tf(ds);
       if(F.X(t0)>=F.L) g+=`<circle class="mp" cx="${F.X(t0)}" cy="${F.Y(0)}" r="6"/><text class="ovt ttl" x="${F.X(t0)+9}" y="${F.Y(0)+(st.opt.inv?20:-10)}">t₀ = ${sig(t0,3)} ${tuL(ds)}</text>`;
       const k=Math.max(x0,Math.min(Math.ceil(Math.log10(m.rg[0])),x1-1)), edge=k+1>=x1;
-      const a2=10**k, b2=10**(k+1), xr=F.X(b2);
+      const a2=10**k, b2=a2*lgB(), xr=F.X(b2);
       g+=`<line class="fl" x1="${F.X(a2)}" y1="${F.Y(sAt(a2))}" x2="${xr}" y2="${F.Y(sAt(a2))}"/><line class="fl" x1="${xr}" y1="${F.Y(sAt(a2))}" x2="${xr}" y2="${F.Y(sAt(b2))}"/>`;
-      g+=`<text x="${edge?xr-6:xr+6}" y="${(F.Y(sAt(a2))+F.Y(sAt(b2)))/2+4}" class="ttl" text-anchor="${edge?'end':'start'}">Δ${sc} = ${sig(j.b,3)} m</text>`;
+      g+=slopeT(edge?xr-6:xr+6,(F.Y(sAt(a2))+F.Y(sAt(b2)))/2+4,edge?'end':'start',`Δ${sc} = ${sig(j.b/lgk(),3)} m`,j.r2);
     }
     for(const d of dv) g+=`<circle class="dv" cx="${F.X(d.t)}" cy="${F.Y(d.d)}" r="3.2"/>`;
     for(const p of P){ const use=p.on&&inR(p.t,m.rg); g+=use?`<circle class="pt" cx="${F.X(p.t)}" cy="${F.Y(p.s)}" r="3.6"/>`:`<circle class="px" cx="${F.X(p.t)}" cy="${F.Y(p.s)}" r="3.6"/>`; }
@@ -2415,23 +2433,25 @@ K.jacob={
     const cells=[[tr('r.T'),`${sig(j.T,3)} <small>m²/d</small>`],[tr('r.S'),sci(j.S,3)]];
     const lines=[[tr('r.T'),sig(j.T,3)+' m²/d'],[tr('r.S'),sci(j.S,3)]];
     if(D>0){ cells.push([tr('r.K'),`${sig(j.T/D,3)} <small>m/d</small>`]); lines.push([tr('r.K'),sig(j.T/D,3)+' m/d']); }
-    cells.push([tr('r.rms'),`${sig(j.rms*1000,2)} <small>mm</small>`],[tr('r.n'),String(j.n)]);
-    lines.push([tr('r.rms'),sig(j.rms*1000,2)+' mm'],[tr('r.n'),String(j.n)],[tr('rp.range'),`${sig(m.rg[0],3)} – ${sig(m.rg[1],3)} ${tuL(ds)}`]);
+    cells.push(['R²',fmt(j.r2,4)],[tr('r.rms'),`${sig(j.rms*1000,2)} <small>mm</small>`],[tr('r.n'),String(j.n)]);
+    lines.push(['R²',fmt(j.r2,4)],[tr('r.rms'),sig(j.rms*1000,2)+' mm'],[tr('r.n'),String(j.n)],[tr('rp.range'),`${sig(m.rg[0],3)} – ${sig(m.rg[1],3)} ${tuL(ds)}`]);
     let h=`<h2>${esc(tr('k.t.jacob'))}</h2>`;
     if(M().corr) h+=`<p>${esc(D>0?tr('k.corr',sig(D,3)):tr('k.needD'))}</p>`;
     if(sD) h+=`<p class="bad">${esc(sD)}</p>`;
-    h+=`<p>${esc(tr(sc==='s′'?'k.jlineC':'k.jline',sig(m.rg[0],3),sig(m.rg[1],3),tuL(ds),sig(j.b,4),sig(t0,4)))}</p>`;
-    h+=lineP(tr('k.xlogt',tuL(ds)),sc,j.a-j.b*Math.log10(tf(ds)),j.b,j.r2);
+    const lg=L10(), bn=j.b/lgk();
+    h+=`<p>${esc(tr(sc==='s′'?'k.jlineC':'k.jline',sig(m.rg[0],3),sig(m.rg[1],3),tuL(ds),sig(bn,4),sig(t0,4),lg?'Δ'+sc:'b',per()))}</p>`;
+    h+=lineP(tr(lg?'k.xlogt':'k.xlnt',tuL(ds)),sc,j.a-j.b*Math.log10(tf(ds)),bn,j.r2);
     // T con la constante que se usa, ln 10 = 2,3026 (con 2,303 el T mostrado no siempre sale de los números mostrados)
     const c1=fmt(LN10,4), c2=fmt(2.25,2);
-    h+=`<p class="eq">T = ${c1}·Q / (4π·Δ${sc}) = ${c1} · ${fmt(Q,1)} m³/d / (4π · ${sig(j.b,4)} m) = <b>${sig(j.T,3)} m²/d</b></p>`;
+    h+=lg?`<p class="eq">T = ${c1}·Q / (4π·Δ${sc}) = ${c1} · ${fmt(Q,1)} m³/d / (4π · ${sig(j.b,4)} m) = <b>${sig(j.T,3)} m²/d</b></p>`
+      :`<p class="eq">T = Q / (4π·b) = ${fmt(Q,1)} m³/d / (4π · ${sig(bn,4)} m) = <b>${sig(j.T,3)} m²/d</b></p>`;
     h+=`<p class="eq">S = 2,25·T·t₀ / r² = 2,25 · ${sig(j.T,3)} · ${sci(j.t0,4)} d / (${sig(r,3)} m)² = <b>${sci(j.S,3)}</b></p>`.replace(/2,25/g,st.lang==='en'?'2.25':'2,25');
     h+=`<p class="${ok?'ok':'bad'}">${esc(tr(ok?'k.uok':'k.ubad',sci(j.umax,2),fmt(num(st.opt.ulim),2)))}</p>`;
-    if(st.opt.deriv) h+=`<p class="note">${esc(tr('k.deriv',sig(j.b/LN10,3),sc))}</p>`;
-    const calcT=[`T = ${c1}·Q/(4·pi·d${sc}) = ${c1}·${fmt(Q,1)}/(4·pi·${sig(j.b,4)}) = ${sig(j.T,3)} m²/d`,`S = ${c2}·T·t0/r² = ${c2}·${sig(j.T,3)}·${sci(j.t0,4)} d/${sig(r,3)}² = ${sci(j.S,3)}`,sD,tr(ok?'k.uok':'k.ubad',sci(j.umax,2),fmt(num(st.opt.ulim),2))].filter(Boolean);
+    if(st.opt.deriv) h+=`<p class="note">${esc(tr(lg?'k.deriv':'k.derivln',sig(j.b/LN10,3),sc))}</p>`;
+    const calcT=[lg?`T = ${c1}·Q/(4·pi·d${sc}) = ${c1}·${fmt(Q,1)}/(4·pi·${sig(j.b,4)}) = ${sig(j.T,3)} m²/d`:`T = Q/(4·pi·b) = ${fmt(Q,1)}/(4·pi·${sig(bn,4)}) = ${sig(j.T,3)} m²/d`,`S = ${c2}·T·t0/r² = ${c2}·${sig(j.T,3)}·${sci(j.t0,4)} d/${sig(r,3)}² = ${sci(j.S,3)}`,sD,tr(ok?'k.uok':'k.ubad',sci(j.umax,2),fmt(num(st.opt.ulim),2))].filter(Boolean);
     return {cells,lines,calc:h,calcT,point:o};
   },
-  opts:()=>optUlim()+optChk('inv','o.inv',true)+optChk('deriv','o.deriv',true)
+  opts:()=>optLg()+optUlim()+optChk('inv','o.inv',true)+optChk('deriv','o.deriv',true)
 };
 
 // Distancia al pozo imagen (bordes)
@@ -2469,7 +2489,7 @@ K.imgdist={
     let g=F.g+rangeShade(F,m.rg)+F.clip;
     if(c){
       const sAt=t=>c.a+c.b*Math.log10(t/tf(ds));
-      g+=`<line class="cd" x1="${F.X(10**x0)}" y1="${F.Y(sAt(10**x0))}" x2="${F.X(10**x1)}" y2="${F.Y(sAt(10**x1))}"/>`;
+      g+=`<line class="cd ln" x1="${F.X(10**x0)}" y1="${F.Y(sAt(10**x0))}" x2="${F.X(10**x1)}" y2="${F.Y(sAt(10**x1))}"/>`;
       if(!c.none&&isFinite(c.ri)){
         const sg=c.type==='barrera'?1:-1, mod=[], md=[];
         for(let i=0;i<=200;i++){ const t=10**(x0+(x1-x0)*i/200), td=t/tf(ds); const s=Core.sTheis(Q,c.T,c.S,r,td)+sg*Core.sTheis(Q,c.T,c.S,c.ri,td); mod.push([F.X(t),F.Y(s)]); const d=Q/(4*PI*c.T)*(Math.exp(-r*r*c.S/(4*c.T*td))+sg*Math.exp(-c.ri*c.ri*c.S/(4*c.T*td))); if(d>0) md.push([F.X(t),F.Y(d)]); }
@@ -2483,7 +2503,7 @@ K.imgdist={
     for(const p of P){ const use=p.on&&inR(p.t,m.rg); g+=use?`<circle class="pt" cx="${F.X(p.t)}" cy="${F.Y(p.s)}" r="3.6"/>`:`<circle class="px" cx="${F.X(p.t)}" cy="${F.Y(p.s)}" r="3.6"/>`; }
     g+='</g>'+handles(F,m.rg)+handles(F,[tsE],'hd2');
     const ly=st.opt.inv?F.T+F.ph-44:F.T+20;
-    g+=`<text x="${F.L+10}" y="${ly}" class="ttl">${esc(o.name)} · r = ${cl(r)} m</text>`+legend(F.L+10,ly+20,st.opt.deriv);
+    g+=`<text x="${F.L+10}" y="${ly}" class="ttl">${esc(o.name)} · r = ${cl(r)} m${c&&isFinite(c.r2)?' · R² = '+fmt(c.r2,4):''}</text>`+legend(F.L+10,ly+20,st.opt.deriv);
     // el tramo de Jacob termina antes de t*, y t* queda entre el tramo y la última lectura incluida; el tramo nunca se invierte, aunque
     // las exclusiones dejen la última lectura incluida antes de su inicio (calc lo avisa con after = false)
     const hs=m.rg.map((t,i)=>({px:F.X(t),set:v=>{ m.rg[i]=i===0?Math.min(v,m.rg[1]*0.98):Math.max(m.rg[0]*1.02,Math.min(v,tsE/1.02)); }}));
@@ -2497,8 +2517,9 @@ K.imgdist={
     const cells=[[tr('r.T'),`${sig(c.T,3)} <small>m²/d</small>`],[tr('r.S'),sci(c.S,3)],[tr('r.ri'),c.none?'—':`${sig(c.ri,3)} <small>m</small>`],[tr('r.bnd'),!c.after?'—':esc(c.none?tr('bnd.none'):tr('bnd.'+c.type))]];
     const lines=[[tr('r.T'),sig(c.T,3)+' m²/d'],[tr('r.S'),sci(c.S,3)],[tr('r.ri'),c.none?'-':sig(c.ri,3)+' m'],[tr('r.bnd'),!c.after?'-':c.none?tr('bnd.none'):tr('bnd.'+c.type)]];
     let h=`<h2>${esc(tr('k.t.img'))}</h2>`;
-    h+=`<p>${esc(tr('k.jline',sig(m.rg[0],3),sig(m.rg[1],3),tuL(ds),sig(c.b,4),sig(c.t0*tf(ds),4)))}</p>`;
-    h+=lineP(tr('k.xlogt',tuL(ds)),'s',c.a-c.b*Math.log10(tf(ds)),c.b,c.r2);
+    lines.push(['R²',fmt(c.r2,4)]);
+    h+=`<p>${esc(tr('k.jline',sig(m.rg[0],3),sig(m.rg[1],3),tuL(ds),sig(c.b/lgk(),4),sig(c.t0*tf(ds),4),L10()?'Δs':'b',per()))}</p>`;
+    h+=lineP(tr(L10()?'k.xlogt':'k.xlnt',tuL(ds)),'s',c.a-c.b*Math.log10(tf(ds)),c.b/lgk(),c.r2);
     h+=`<p class="eq">T = ${sig(c.T,3)} m²/d · S = ${sci(c.S,3)}</p>`;
     // con estos T, S y r′, u < ulim recién desde tu y el pozo imagen pesa más del 5 % desde tb (d): sin dos lecturas entre ambos no hay tramo que cumpla
     // las dos comprobaciones y correr las barras no sirve (con u ≥ 0,1 en el tramo, T, S y sobre todo r′ están demasiado sesgados para saberlo: primero va la barra izquierda)
@@ -2520,7 +2541,7 @@ K.imgdist={
     if(st.opt.deriv) h+=`<p class="note">${esc(tr('k.img3'))}</p>`;
     return {cells,lines,calc:h,calcT,point:o};
   },
-  opts:()=>optUlim()+optChk('inv','o.inv',true)+optChk('deriv','o.deriv',true)
+  opts:()=>optLg()+optUlim()+optChk('inv','o.inv',true)+optChk('deriv','o.deriv',true)
 };
 
 // Distancia-descenso: Thiem, Jacob, Hantush-Jacob y Thiem-Dupuit
@@ -2550,12 +2571,12 @@ K.dist={
     let g=F.g+F.clip;
     if(f){
       const yAt=r=>f.a+f.b*Math.log10(r), ra=10**x0, rb=Math.min(10**x1,f.r0);
-      g+=`<line class="cv" x1="${F.X(ra)}" y1="${F.Y(yAt(ra))}" x2="${F.X(rb)}" y2="${F.Y(yAt(rb))}"/>`;
+      g+=`<line class="cv ln" x1="${F.X(ra)}" y1="${F.Y(yAt(ra))}" x2="${F.X(rb)}" y2="${F.Y(yAt(rb))}"/>`;
       if(F.X(f.r0)<=F.L+F.pw) g+=`<circle class="mp" cx="${F.X(f.r0)}" cy="${F.Y(0)}" r="6"/><text class="ovt ttl" x="${F.X(f.r0)-8}" y="${F.Y(0)-12}" text-anchor="end">${v==='thiem'||v==='dupuit'?'R':'r₀'} = ${sig(f.r0,3)} m</text>`;
       let k=Math.floor(Math.log10(minOf(f.P.map(p=>p.r))))+1; if(10**(k+1)>rb) k=Math.max(x0,Math.floor(Math.log10(rb))-1);
-      const a2=10**k, b2=10**(k+1), xa=F.X(a2);
+      const a2=10**k, b2=a2*lgB(), xa=F.X(a2);
       g+=`<line class="fl" x1="${xa}" y1="${F.Y(yAt(a2))}" x2="${F.X(b2)}" y2="${F.Y(yAt(a2))}"/><line class="fl" x1="${F.X(b2)}" y1="${F.Y(yAt(a2))}" x2="${F.X(b2)}" y2="${F.Y(yAt(b2))}"/>`;
-      g+=`<text x="${F.X(b2)+6}" y="${(F.Y(yAt(a2))+F.Y(yAt(b2)))/2+4}" class="ttl">Δ = ${sig(-f.b,3)}${v==='dupuit'?' m²':' m'}</text>`;
+      g+=slopeT(F.X(b2)+6,(F.Y(yAt(a2))+F.Y(yAt(b2)))/2+4,'start',`Δ = ${sig(-f.b/lgk(),3)}${v==='dupuit'?' m²':' m'}`,f.r2);
     }
     for(const p of P) g+=p.on?`<circle class="pt" cx="${F.X(p.r)}" cy="${F.Y(yv(p))}" r="4"/>`:`<circle class="px" cx="${F.X(p.r)}" cy="${F.Y(yv(p))}" r="4"/>`;
     g+='</g>';
@@ -2567,14 +2588,15 @@ K.dist={
     const cells=[], lines=[]; let h='', calcT=[];
     const dec=st.lang==='en'?'.':',', k10=fmt(LN10,4); // ln 10 = 2,3026, la constante que se usa
     if(v!=='dupuit'){
-      const ds_=-f.b, T=LN10*Q/(2*PI*ds_);
+      const ds_=-f.b, T=LN10*Q/(2*PI*ds_), lg=L10(), bn=ds_/lgk(), sy=lg?'Δs':'−b';
       cells.push([tr('r.T'),`${sig(T,3)} <small>m²/d</small>`]); lines.push([tr('r.T'),sig(T,3)+' m²/d']);
       h=`<h2>${esc(tr('k.t.'+v))} · ${esc(tr('reg.'+M().reg))}</h2>`;
-      h+=`<p class="eq">T = ${k10}·Q / (2π·Δs) = ${k10} · ${fmt(Q,1)} m³/d / (2π · ${sig(ds_,4)} m) = <b>${sig(T,3)} m²/d</b></p>`;
-      calcT.push(`T = ${k10}·Q/(2·pi·ds) = ${k10}·${fmt(Q,1)}/(2·pi·${sig(ds_,4)}) = ${sig(T,3)} m²/d`);
+      h+=lg?`<p class="eq">T = ${k10}·Q / (2π·Δs) = ${k10} · ${fmt(Q,1)} m³/d / (2π · ${sig(ds_,4)} m) = <b>${sig(T,3)} m²/d</b></p>`
+        :`<p class="eq">T = −Q / (2π·b) = ${fmt(Q,1)} m³/d / (2π · ${sig(bn,4)} m) = <b>${sig(T,3)} m²/d</b></p>`;
+      calcT.push(lg?`T = ${k10}·Q/(2·pi·ds) = ${k10}·${fmt(Q,1)}/(2·pi·${sig(ds_,4)}) = ${sig(T,3)} m²/d`:`T = -Q/(2·pi·b) = ${fmt(Q,1)}/(2·pi·${sig(bn,4)}) = ${sig(T,3)} m²/d`);
       if(v==='thiem'){
         cells.push([tr('r.R'),`${sig(f.r0,3)} <small>m</small>`]); lines.push([tr('r.R'),sig(f.r0,3)+' m']);
-        h=h.replace('</h2>','</h2>'+`<p>${esc(tr('k.thiemfit',sig(ds_,4),sig(f.r0,3)))}</p>`);
+        h=h.replace('</h2>','</h2>'+`<p>${esc(tr('k.thiemfit',sig(bn,4),sig(f.r0,3),sy,per()))}</p>`);
         const P=f.P.slice().sort((a,b)=>a.r-b.r), rows=[]; let sum=0, eq=0;
         // los pares a la misma distancia no dan T (ln(r₂/r₁) = 0): se omiten y se avisa
         for(let i=0;i<P.length;i++) for(let k=i+1;k<P.length;k++){ const a=P[i],b=P[k]; if(a.r===b.r){ eq++; continue; } if(a.s===b.s) continue; const Tp=Q*Math.log(b.r/a.r)/(2*PI*(a.s-b.s)); rows.push([a,b,Tp]); sum+=Tp; }
@@ -2589,14 +2611,14 @@ K.dist={
           h+=`<p class="${ok?'ok':'bad'}">u = r²S/(4Tt) ≤ ${sci(umax,2)} ${ok?'<':'≥'} ${fmt(num(st.opt.ulim),2)}</p>`;
           calcT.push(`S = ${fmt(2.25,2)}·T·t/r0² = ${sci(S,3)}`);
         } else h+=`<p class="bad">${esc(tr('k.needt'))}</p>`;
-        h=h.replace('</h2>','</h2>'+`<p>${esc(tr('k.hjfit',sig(ds_,4),sig(f.r0,3)).split(';')[0])}; r₀ = ${sig(f.r0,3)} m.</p>`);
+        h=h.replace('</h2>','</h2>'+`<p>${esc(tr('k.hjfit',sig(bn,4),sig(f.r0,3),sy,per()).split(';')[0])}; r₀ = ${sig(f.r0,3)} m.</p>`);
       }
       if(v==='hj'){
         // r/L ≤ 0,05 (Kruseman y de Ridder); hasta 0,16 el descenso tiene error de ~1 % o menos, pero L y c, de la recta prolongada hasta
         // s = 0, quedan sobrestimados. El nivel se decide con el r/L redondeado a 2 cifras que se muestra, para que valor y mensaje coincidan
         const L=f.r0/1.123, c=L*L/T, mx=+(maxOf(f.P.map(p=>p.r))/L).toPrecision(2), lv=mx<=0.05?0:mx<0.16?1:2;
         cells.push([tr('r.L'),`${sig(L,3)} <small>m</small>`],[tr('r.c'),`${sig(c,3)} <small>d</small>`]); lines.push([tr('r.L'),sig(L,3)+' m'],[tr('r.c'),sig(c,3)+' d']);
-        h=h.replace('</h2>','</h2>'+`<p>${esc(tr('k.hjfit',sig(ds_,4),sig(f.r0,3)))}</p>`);
+        h=h.replace('</h2>','</h2>'+`<p>${esc(tr('k.hjfit',sig(bn,4),sig(f.r0,3),sy,per()))}</p>`);
         h+=`<p class="eq">L = r₀/1${dec}123 = <b>${sig(L,3)} m</b> · c = L²/T = <b>${sig(c,3)} d</b></p>`;
         h+=`<p class="${lv?'bad':'ok'}">${esc(tr('k.hjok',sig(mx,2),tr(['k.hjgood','k.hjwarn','k.hjbad'][lv])))}</p>`;
         calcT.push(`L = r0/${fmt(1.123,3)} = ${sig(L,3)} m; c = L²/T = ${sig(c,3)} d`);
@@ -2607,7 +2629,7 @@ K.dist={
       const bl=f.b/LN10, Kc=-Q/(PI*bl), R=f.r0, T0=Kc*D;
       cells.push([tr('r.K'),`${sig(Kc,3)} <small>m/d</small>`],[tr('r.T0'),`${sig(T0,3)} <small>m²/d</small>`],[tr('r.R'),`${sig(R,3)} <small>m</small>`]);
       lines.push([tr('r.K'),sig(Kc,3)+' m/d'],[tr('r.T0'),sig(T0,3)+' m²/d'],[tr('r.R'),sig(R,3)+' m']);
-      h=`<h2>${esc(tr('k.t.dupuit'))} · ${esc(tr('reg.p'))}</h2><p>${esc(tr('k.dup',sig(bl,4),sig(R,3),sig(-f.b,4)))}</p>`;
+      h=`<h2>${esc(tr('k.t.dupuit'))} · ${esc(tr('reg.p'))}</h2><p>${esc(tr('k.dup',sig(bl,4),sig(R,3),L10()?` (Δ = ${sig(-f.b,4)} m² ${per()})`:''))}</p>`;
       const sm=maxOf(distPts(ds).map(p=>p.s)), sD=sm>=D?tr('k.sD',sig(sm,3),'H₀',sig(D,3)):''; if(sD) h+=`<p class="bad">${esc(sD)}</p>`;
       h+=`<p class="eq">K = −Q / (π·pendiente) = ${fmt(Q,1)} m³/d / (π · ${sig(-bl,4)} m²) = <b>${sig(Kc,3)} m/d</b> · T₀ = K·H₀ = <b>${sig(T0,3)} m²/d</b></p>`.replace('pendiente',st.lang==='en'?'slope':st.lang==='pt'?'inclinação':'pendiente');
       calcT.push(`K = -Q/(pi·b) = ${sig(Kc,3)} m/d; T0 = K·H0 = ${sig(T0,3)} m²/d; R = ${sig(R,3)} m`); if(sD) calcT.push(sD);
@@ -2621,11 +2643,11 @@ K.dist={
         lines.push([tr('r.swr',sig(rw,3)),`${fmt(swT,2)} m (Thiem) · ${fmt(swD,2)} m (Dupuit)`]);
       }
     }
-    h=v==='dupuit'?h.replace('<p class="eq">K = ',lineP(tr('k.xlnr'),'H₀² − h²',f.a,f.b/LN10,f.r2)+'<p class="eq">K = '):h.replace('<p class="eq">T = ',lineP(tr('k.xlogr'),'s',f.a,f.b,f.r2)+'<p class="eq">T = ');
-    cells.push([tr('r.n'),String(f.P.length)]); lines.push([tr('r.n'),String(f.P.length)]);
+    h=v==='dupuit'?h.replace('<p class="eq">K = ',lineP(tr('k.xlnr'),'H₀² − h²',f.a,f.b/LN10,f.r2)+'<p class="eq">K = '):h.replace('<p class="eq">T = ',lineP(tr(L10()?'k.xlogr':'k.xlnr'),'s',f.a,f.b/lgk(),f.r2)+'<p class="eq">T = ');
+    cells.push(['R²',fmt(f.r2,4)],[tr('r.n'),String(f.P.length)]); lines.push(['R²',fmt(f.r2,4)],[tr('r.n'),String(f.P.length)]);
     return {cells,lines,calc:h,calcT};
   },
-  opts:()=>M().v==='jdist'?optUlim():`<p class="note">${esc(tr('o.none'))}</p>`
+  opts:()=>optLg()+(M().v==='jdist'?optUlim():'')
 };
 
 // De Glee: s = Q/(2πT)·K0(r/L)
@@ -2735,9 +2757,9 @@ K.recline={
     const m=mst(ds,'recline'); if(!m.rg) m.rg=[minOf(P.map(p=>p.x)),maxOf(P.map(p=>p.x))];
     const f=recFit(ds,m), F=recAxes(W,H,ds,P);
     let g=F.g+rangeShade(F,m.rg)+F.clip;
-    if(f){ const xa=1, xb=10**F.x1; g+=`<line class="cv" x1="${F.X(xa)}" y1="${F.Y(f.a)}" x2="${F.X(xb)}" y2="${F.Y(f.a+f.b*Math.log10(xb))}"/>`;
-      const k=Math.max(0,Math.floor(Math.log10(m.rg[0]))), a2=10**k, b2=10**(k+1);
-      if(b2<=xb){ g+=`<line class="fl" x1="${F.X(a2)}" y1="${F.Y(f.a+f.b*k)}" x2="${F.X(b2)}" y2="${F.Y(f.a+f.b*k)}"/><line class="fl" x1="${F.X(b2)}" y1="${F.Y(f.a+f.b*k)}" x2="${F.X(b2)}" y2="${F.Y(f.a+f.b*(k+1))}"/><text x="${F.X(b2)+6}" y="${(F.Y(f.a+f.b*k)+F.Y(f.a+f.b*(k+1)))/2+4}" class="ttl">Δs′ = ${sig(f.b,3)} m</text>`; } }
+    if(f){ const xa=1, xb=10**F.x1; g+=`<line class="cv ln" x1="${F.X(xa)}" y1="${F.Y(f.a)}" x2="${F.X(xb)}" y2="${F.Y(f.a+f.b*Math.log10(xb))}"/>`;
+      const k=Math.max(0,Math.floor(Math.log10(m.rg[0]))), a2=10**k, b2=a2*lgB(), ya=F.Y(f.a+f.b*k), yb=F.Y(f.a+f.b*Math.log10(b2));
+      if(b2<=xb){ g+=`<line class="fl" x1="${F.X(a2)}" y1="${ya}" x2="${F.X(b2)}" y2="${ya}"/><line class="fl" x1="${F.X(b2)}" y1="${ya}" x2="${F.X(b2)}" y2="${yb}"/>`+slopeT(F.X(b2)+6,(ya+yb)/2+4,'start',`Δs′ = ${sig(f.b/lgk(),3)} m`,f.r2c); } }
     for(const p of P){ const use=p.on&&inR(p.x,m.rg); g+=use?`<circle class="pt" cx="${F.X(p.x)}" cy="${F.Y(p.s)}" r="3.8"/>`:`<circle class="px" cx="${F.X(p.x)}" cy="${F.Y(p.s)}" r="3.8"/>`; }
     g+='</g>'+handles(F,m.rg)+F.topLn+`<text x="${F.L+10}" y="${F.T+20}" class="ttl">tp = ${cl(num(ds.tp))} ${tuL(ds)}</text>`;
     if(st.opt.origin) g+=`<rect class="org" x="${F.X(1)-5}" y="${F.Y(0)-5}" width="10" height="10"/><text class="ovt ttl" x="${F.X(1)+12}" y="${F.Y(0)-10}">(0, 0)</text>`;
@@ -2750,20 +2772,22 @@ K.recline={
     const Q=Qd(ds), O=st.opt.origin;
     const fo=O?f:recFit(ds,m,true), ff=O?recFit(ds,m,false):f;
     const cells=[[tr('r.T'),`${sig(f.T,3)} <small>m²/d</small>`]], lines=[[tr('r.mode'),tr(O?'t.orig':'t.free')],[tr('r.T'),sig(f.T,3)+' m²/d']];
-    let h=`<h2>${esc(tr('k.t.rec'))} · ${esc(tr(O?'t.orig':'t.free'))}</h2><p>${esc(tr('k.rec',sig(f.b,4)))}</p>`;
-    h+=O?`<p class="eq">s′ = Δs′ · log₁₀(t/t′) = ${sig(f.b,4)} · log₁₀(t/t′)</p>`:`<p class="eq">s′ = ${sig(f.a,3)} + ${sig(f.b,4)} · log₁₀(t/t′)</p>`;
+    let h=`<h2>${esc(tr('k.t.rec'))} · ${esc(tr(O?'t.orig':'t.free'))}</h2><p>${esc(tr('k.rec',sig(f.b/lgk(),4),L10()?'Δs′':'b',per()))}</p>`;
+    const lg=L10(), bn=f.b/lgk(), fn=lg?'log₁₀':'ln';
+    h+=O?`<p class="eq">s′ = ${lg?'Δs′':'b'} · ${fn}(t/t′) = ${sig(bn,4)} · ${fn}(t/t′)</p>`:`<p class="eq">s′ = ${sig(f.a,3)} + ${sig(bn,4)} · ${fn}(t/t′)</p>`;
     const k10=fmt(LN10,4); // ln 10 = 2,3026, la constante que se usa
-    h+=`<p class="eq">T = ${k10}·Q / (4π·Δs′) = ${k10} · ${fmt(Q,1)} m³/d / (4π · ${sig(f.b,4)} m) = <b>${sig(f.T,3)} m²/d</b> (R² = ${fmt(f.r2c,4)})</p>`;
+    h+=lg?`<p class="eq">T = ${k10}·Q / (4π·Δs′) = ${k10} · ${fmt(Q,1)} m³/d / (4π · ${sig(f.b,4)} m) = <b>${sig(f.T,3)} m²/d</b> (R² = ${fmt(f.r2c,4)})</p>`
+      :`<p class="eq">T = Q / (4π·b) = ${fmt(Q,1)} m³/d / (4π · ${sig(bn,4)} m) = <b>${sig(f.T,3)} m²/d</b> (R² = ${fmt(f.r2c,4)})</p>`;
     if(!O){ cells.push([tr('r.SS'),sig(f.SS,3)]); lines.push([tr('r.SS'),sig(f.SS,3)]); h+=`<p>${esc(tr('k.recS',sig(f.a,3),sig(f.SS,3)))}</p>`; }
     if(fo&&ff) h+=`<p>${esc(tr('k.recboth',sig(fo.T,3),sig(ff.T,3),sig(ff.SS,3)))}</p>`;
     h+=`<p class="note">${esc(tr('k.reco'))} ${esc(tr('k.recnote'))}</p>`;
     cells.push([tr('r.rms'),`${sig(f.rms*1000,2)} <small>mm</small>`],[tr('r.n'),String(f.n)]); lines.push(['R²',fmt(f.r2c,4)],[tr('r.rms'),sig(f.rms*1000,2)+' mm'],[tr('r.n'),String(f.n)]);
-    const calcT=[O?`s' = ${sig(f.b,4)}·log10(t/t')  (${tr('t.orig')})`:`s' = ${sig(f.a,3)} + ${sig(f.b,4)}·log10(t/t')  (${tr('t.free')})`,`T = ${k10}·Q/(4·pi·ds') = ${k10}·${fmt(Q,1)}/(4·pi·${sig(f.b,4)}) = ${sig(f.T,3)} m²/d`];
+    const fT=lg?'log10':'ln', calcT=[O?`s' = ${sig(bn,4)}·${fT}(t/t')  (${tr('t.orig')})`:`s' = ${sig(f.a,3)} + ${sig(bn,4)}·${fT}(t/t')  (${tr('t.free')})`,lg?`T = ${k10}·Q/(4·pi·ds') = ${k10}·${fmt(Q,1)}/(4·pi·${sig(f.b,4)}) = ${sig(f.T,3)} m²/d`:`T = Q/(4·pi·b) = ${fmt(Q,1)}/(4·pi·${sig(bn,4)}) = ${sig(f.T,3)} m²/d`];
     if(fo&&ff) calcT.push(tr('k.recboth',sig(fo.T,3),sig(ff.T,3),sig(ff.SS,3)));
     return {cells,lines,calc:h,calcT};
   },
   toggle:{k:'origin',o:[['1','t.orig'],['0','t.free']]},
-  opts:()=>`<p class="note">${esc(tr('o.none'))}</p>`
+  opts:()=>optLg()
 };
 function recModel(ds,T,S,b,tpr){ const r=num(ds.r), Q=Qd(ds), tp=num(ds.tp)/tf(ds), t1=tp+tpr; const u=r*r*S/(4*T*t1), u2=r*r*S/(4*T*tpr); return Q/(4*PI*T)*(Core.Wh(u,b)-Core.Wh(u2,b)); }
 K.reccurve={
@@ -2875,11 +2899,11 @@ K.step={
     const yv=c.steps.map(o=>o.swQ), [y0,y1,ys]=linR(Math.min(0,minOf(yv))*1.0,maxOf(yv)*1.12,5);
     const F=frame(W,H,{x:[x0,x1],xs,y:[y0,y1],ys,xl:tr('ax.Q'),yl:'sw/Q (d/m²)'});
     let g=F.g+F.clip;
-    if(isFinite(c.B)) g+=`<line class="cv" x1="${F.X(0)}" y1="${F.Y(c.B)}" x2="${F.X(x1)}" y2="${F.Y(c.B+c.C*x1)}"/>`;
+    if(isFinite(c.B)) g+=`<line class="cv ln" x1="${F.X(0)}" y1="${F.Y(c.B)}" x2="${F.X(x1)}" y2="${F.Y(c.B+c.C*x1)}"/>`;
     if(c.ro&&c.ro.ok){ const pts=[]; for(let i=1;i<=100;i++){ const Q=x1*i/100; pts.push([F.X(Q),F.Y(c.ro.B+c.ro.C*Q**(c.ro.P-1))]); } g+=`<path class="dvl" d="${pathOf(pts)}"/>`; }
     for(const o of c.steps) g+=`<circle class="pt" cx="${F.X(o.Q)}" cy="${F.Y(o.swQ)}" r="4.5"/>`;
     g+='</g>';
-    if(isFinite(c.B)) g+=`<text class="ovt ttl" x="${F.L+8}" y="${F.Y(c.B)-10}">B = ${sci(c.B,3)}</text><text class="ovt ttl" x="${F.L+F.pw-8}" y="${F.T+20}" text-anchor="end">C = ${sci(c.C,3)}</text>`;
+    if(isFinite(c.B)) g+=`<text class="ovt ttl" x="${F.L+8}" y="${F.Y(c.B)-10}">B = ${sci(c.B,3)}</text><text class="ovt ttl" x="${F.L+F.pw-8}" y="${F.T+20}" text-anchor="end">C = ${sci(c.C,3)}${isFinite(c.r2)?`<tspan x="${F.L+F.pw-8}" dy="17">R² = ${fmt(c.r2,4)}</tspan>`:''}</text>`;
     return {svg:g,geo:null};
   },
   res(){
@@ -2890,6 +2914,7 @@ K.step={
     const Qd_=num(ds.Qdes)*c.qu, sw=c.B*Qd_+c.C*Qd_*Qd_, E=c.B*Qd_/sw, tu=tuL(ds), at=`(t = ${sig(c.dt,3)} ${tu})`, ef=c.B>0&&c.C>0, rok=!!(c.ro&&c.ro.ok);
     const cells=[[`${tr('r.Bs')} ${at}`,`${sci(c.B,3)} <small>d/m²</small>`],[tr('r.Cs'),`${sci(c.C,3)} <small>d²/m⁵</small>`]];
     const lines=[[tr('r.Bs'),`${sci(c.B,3)} d/m² ${at}`],[tr('r.Cs'),sci(c.C,3)+' d²/m⁵']];
+    if(isFinite(c.r2)) lines.push(['R²',fmt(c.r2,4)]);
     if(c.steps.length>=3){ cells.push([tr('r.P'),rok?fmt(c.ro.P,2):'—']); if(rok) lines.push(['Rorabaugh B, C, P',`${sci(c.ro.B,3)} · ${sci(c.ro.C,3)} · ${fmt(c.ro.P,2)}`]); }
     if(Qd_>0){ cells.push([`${tr('r.sw')} ${at}`,`${fmt(sw,2)} <small>m</small>`],[`${tr('r.E')} ${at}`,ef?`${fmt(E*100,0)} <small>%</small>`:'—']); lines.push([tr('r.sw'),`${fmt(sw,2)} m ${at}`],[tr('r.E'),ef?`${fmt(E*100,0)} % ${at}`:'—']); }
     const warn=[...(c.B>0?[]:[tr('k.step6b')]),...(c.C>0?[]:[tr('k.step6')]),...(c.C>0&&c.steps.length>=3&&!rok?[tr('k.step7')]:[])], qeq=`sw = ${sci(c.B,3)}·Q ${c.C<0?'−':'+'} ${sci(Math.abs(c.C),3)}·Q²`;
@@ -3007,6 +3032,7 @@ K.sim={
 function optChk(k,lab,show){ return show?`<label class="chk"><input type="checkbox" data-o="${k}" ${st.opt[k]?'checked':''}> ${esc(tr(lab))}</label>`:''; }
 function optRes(){ return `<label for="oRes">${esc(tr('o.res'))}</label><select id="oRes" data-o="res"><option value="s" ${st.opt.res==='s'?'selected':''}>${esc(tr('o.res.s'))}</option><option value="log" ${st.opt.res==='log'?'selected':''}>${esc(tr('o.res.log'))}</option></select>`; }
 const ULIM=['0.01','0.05','0.1']; // opciones de u límite (validez de Jacob); K.imgdist.res mira si hay una mayor
+function optLg(){ return `<label for="oLg">${esc(tr('o.lg'))}</label><select id="oLg" data-o="lg"><option value="ln" ${L10()?'':'selected'}>${esc(tr('o.lg.ln'))}</option><option value="10" ${L10()?'selected':''}>${esc(tr('o.lg.10'))}</option></select>`; }
 function optUlim(){ return `<label for="oU">${esc(tr('o.ulim'))}</label><select id="oU" data-o="ulim">${ULIM.map(v=>`<option value="${v}" ${st.opt.ulim===v?'selected':''}>${fmt(+v,2)}</option>`).join('')}</select>`; }
 
 /* ---------- Paneles de datos ---------- */
@@ -3081,9 +3107,17 @@ function applyStatic(){
   document.title=tr('app.title');
   document.querySelectorAll('[data-i18n]').forEach(e=>{ e.textContent=tr(e.dataset.i18n); });
   document.querySelectorAll('[data-i18n-aria]').forEach(e=>e.setAttribute('aria-label',tr(e.dataset.i18nAria)));
-  $('iLang').value=st.lang;
+  $('iLang').value=st.lang; applyTheme();
   document.querySelectorAll('[data-i]').forEach(e=>{ e.value=st.info[e.dataset.i]||''; });
 }
+// Modo claro u oscuro: 'auto' sigue al sistema; el botón fija el contrario del que se ve
+function applyTheme(){
+  const t=st.opt.theme, root=document.documentElement, b=$('bTheme');
+  if(t==='dark'||t==='light') root.setAttribute('data-theme',t); else root.removeAttribute('data-theme');
+  const dark=t==='dark'||t!=='light'&&!!(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);
+  b.textContent=tr(dark?'th.light':'th.dark'); b.dataset.dark=dark?'1':'';
+}
+$('bTheme').addEventListener('click',()=>{ st.opt.theme=$('bTheme').dataset.dark?'light':'dark'; applyTheme(); save(); });
 /* ---------- Método y ecuaciones ---------- */
 // Notación breve para escribir las ecuaciones: {a|b} fracción, {a} grupo, ^x o ^{..} superíndice,
 // _x o _{..} subíndice, √{..} raíz, ∫ y Σ con límites _{..}^{..}, ;; separador, \\x carácter literal.
@@ -3134,6 +3168,7 @@ function eqH(s){
   return seq('');
 }
 // Ecuaciones de cada método: [clave de la descripción, ecuación]
+const LNM=new Set(['jacob','jacobL','thiem','jdist','hj','dupuit','recline','imgdist']);
 function eqRows(mk){
   const m=METHODS[mk], o=st.opt, R=[], dv=!!o.deriv;
   const W0=['e.W','W(u) = ∫_{u}^{∞}{e^{−y}|y}dy'];
@@ -3214,6 +3249,9 @@ function eqRows(mk){
       if(dv) R.push(['e.deriv','{ds|d ln t} = {Q|4πT}·(e^{−u} ± e^{−u′})'],BD);
       break;
   }
+  // Con logaritmo natural las rectas se escriben en ln: b = Q/(4πT), sin el factor 2,303 ni la pendiente por ciclo
+  if(!L10()&&LNM.has(mk)) for(const r of R) r[1]=r[1].replace(' = −{Δ|2,303}','').replace(' = {2,303Q|π·Δ}','').replace(/2,303Q/g,'Q').replace('{b|2,303}','b')
+    .replace('T = {Q|2π·Δs}','T = −{Q|2π·b}').replace(/ = −?Δs′?(?=;;)/,'').replace(/10\^\{/g,'e^{').replace(/log(?=[ (])/g,'ln');
   return R;
 }
 // Recta ajustada en las variables transformadas, con sus coeficientes numéricos
@@ -3457,10 +3495,13 @@ const ro=new ResizeObserver(()=>draw()); ro.observe(svg);
 
 /* ---------- Exportación ---------- */
 const PAL={'--bg':'#ffffff','--ink':'#13212b','--mute':'#5b6a74','--grid':'#f3c9b1','--gridM':'#e08a5a','--blue':'#1d4ed8','--blueS':'#dbe6ff','--der':'#aeb8c0','--derL':'#c9d0d6','--orange':'#ea580c','--line':'#d6dde2'};
-function standalone(fn,W,H){
-  const out=fn(W,H);
-  let css=$('svgcss').textContent;
-  for(const k in PAL) css=css.split(`var(${k})`).join(PAL[k]);
+// Lámina PDF: solo negro y grises, sin las barras ni la franja de selección, y la recta de ajuste negra y punteada
+const PALBW={'--bg':'#ffffff','--ink':'#000000','--mute':'#6b6b6b','--grid':'#e2e2e2','--gridM':'#b4b4b4','--blue':'#000000','--blueS':'#ececec','--der':'#a6a6a6','--derL':'#8c8c8c','--orange':'#4d4d4d','--line':'#d0d0d0'};
+const CSSBW='.hd,.hg,.hd2,.hg2,.rng{display:none}.ln{stroke:#000;stroke-width:2.2;stroke-dasharray:2.5 5;opacity:1}';
+function standalone(fn,W,H,bw){
+  const out=fn(W,H), pal=bw?PALBW:PAL;
+  let css=$('svgcss').textContent+(bw?CSSBW:'');
+  for(const k in pal) css=css.split(`var(${k})`).join(pal[k]);
   css=css.replace('"IBM Plex Sans",system-ui,sans-serif','Helvetica,Arial,sans-serif');
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><style>${css}</style><rect width="${W}" height="${H}" fill="#fff"/>${out.svg}</svg>`;
 }
@@ -3499,11 +3540,11 @@ $('bPdf').addEventListener('click',async()=>{
     const k=K[M().kind], r=k.res(), ds=DS();
     const old=st.opt.view;
     if(k.views) st.opt.view='abaco';
-    const im=await raster(standalone(k.draw,EW,EH),EW,EH,2,'jpeg');
+    const im=await raster(standalone(k.draw,EW,EH,true),EW,EH,2,'jpeg');
     if(k.views) st.opt.view='data';
-    const im2=k.draw2?await raster(standalone(k.draw2,1000,520),1000,520,2,'jpeg'):k.views?await raster(standalone(k.draw,1000,520),1000,520,2,'jpeg'):null;
+    const im2=k.draw2?await raster(standalone(k.draw2,1000,520,true),1000,520,2,'jpeg'):k.views?await raster(standalone(k.draw,1000,520,true),1000,520,2,'jpeg'):null;
     st.opt.view=old;
-    const d=PDF.create(), ink=[19,33,43], grey=[91,106,116], blue=[29,78,216], X0=15, CW=180;
+    const d=PDF.create(), ink=[0,0,0], grey=[95,95,95], blue=ink, X0=15, CW=180; // lámina en negro y grises
     let y=0;
     const page=()=>{ d.page(); d.stroke(...ink).lw(0.35).rect(10,10,190,277,'S'); y=20; };
     const ensure=h=>{ if(y+h>278) page(); };
@@ -3529,7 +3570,7 @@ $('bPdf').addEventListener('click',async()=>{
       const cols=4, cw=CW/cols, per=Math.ceil(rows.r.length/cols);
       const head=()=>{ for(let c=0;c<cols;c++){ d.color(...grey).text(X0+c*cw,y,rows.h[0]).text(X0+c*cw+22,y,rows.h[1]); } y+=4; };
       head();
-      for(let i=0;i<per;i++){ if(y>274){ page(); head(); } for(let c=0;c<cols;c++){ const q=rows.r[c*per+i]; if(!q) continue; d.color(...(q[2]?ink:[150,160,166])).text(X0+c*cw,y,q[0]).text(X0+c*cw+22,y,q[1]+(q[2]?'':' *')); } y+=3.7; }
+      for(let i=0;i<per;i++){ if(y>274){ page(); head(); } for(let c=0;c<cols;c++){ const q=rows.r[c*per+i]; if(!q) continue; d.color(...(q[2]?ink:[150,150,150])).text(X0+c*cw,y,q[0]).text(X0+c*cw+22,y,q[1]+(q[2]?'':' *')); } y+=3.7; }
       d.color(...grey).text(X0,y+1,tr('rp.unused')); y+=5; }
     const n=d.count();
     for(let i=0;i<n;i++){ d.go(i); d.font(false,7.2).color(...grey).text(X0,284,tr('rp.gen')).text(195,284,tr('fs.page',i+1,n),{align:'right'}); }

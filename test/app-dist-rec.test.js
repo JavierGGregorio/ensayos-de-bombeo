@@ -8,6 +8,7 @@ const {loadApp}=require('./helpers/load-app.js');
 const PDF=require('../src/pdf.js');
 
 const A=loadApp(); A.els.plot.clientWidth=800; A.els.plot.clientHeight=500;
+A.st().opt.lg='10'; // estas pruebas revisan los textos con logaritmo decimal; el natural (por omisión) está en app-ln.test.js
 const near=(a,b,rel,msg)=>assert.ok(Math.abs(a-b)<=rel*Math.abs(b),`${msg}: ${a} vs ${b}`);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const txt=h=>h.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim();

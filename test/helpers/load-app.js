@@ -8,7 +8,7 @@ function mkEl(id){
   return {id,dataset:{},style:{},hidden:false,innerHTML:'',textContent:'',value:'',clientWidth:0,clientHeight:0,options:[],className:'',listeners:{},
     classList:{toggle(){},add(){},remove(){},contains(){ return false; }},
     addEventListener(type,fn){ (this.listeners[type]=this.listeners[type]||[]).push(fn); },
-    setAttribute(){},getAttribute(){ return null; },querySelector(){ return null; },querySelectorAll(){ return []; },
+    setAttribute(){},removeAttribute(){},getAttribute(){ return null; },querySelector(){ return null; },querySelectorAll(){ return []; },
     focus(){},click(){},appendChild(){},remove(){},closest(){ return null; },setPointerCapture(){},
     getBoundingClientRect(){ return {left:0,top:0,width:this.clientWidth,height:this.clientHeight}; }};
 }

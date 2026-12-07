@@ -33,7 +33,7 @@ test('textos: condiciones de validez y rótulos de Thiem, Thiem-Dupuit, De Glee 
   for(const t of I18N['e.validB']) assert.match(t,/Sy ≫ S/);
   for(const t of I18N['k.bsplit']) assert.match(t,/Sy ≫ S.*Sy\/S/);
   for(const t of I18N['k.pairsr']) assert.match(t,/\{0\}.*r₁ = r₂/);
-  for(const t of I18N['k.dup']) assert.match(t,/Δ = \{2\} m²/);
+  for(const t of I18N['k.dup']) assert.match(t,/m²\{2\}/); // {2}: el Δ por ciclo, solo con logaritmo decimal
   // el descenso en el pozo de Thiem-Dupuit se calcula con el caudal del ensayo, no con el de diseño
   for(const t of I18N['r.swr']){ assert.match(t,/rw = \{0\} m/); assert.doesNotMatch(t,/diseño|design|projeto/); }
   // De Glee no tiene barras de tramo

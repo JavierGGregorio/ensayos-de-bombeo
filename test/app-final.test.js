@@ -42,7 +42,7 @@ test('registradores de más de 120 000 filas: el dibujo, los resultados y la car
 function boot(stored,core){
   const fs=require('fs'), path=require('path'), src=fs.readFileSync(path.join(__dirname,'..','src','app.js'),'utf8'), els={};
   const mk=id=>({id,dataset:{},style:{},hidden:false,innerHTML:'',textContent:'',value:'',clientWidth:id==='plot'?800:0,clientHeight:id==='plot'?500:0,options:[],className:'',listeners:{},
-    classList:{toggle(){},add(){},remove(){},contains(){ return false; }},addEventListener(t,f){ (this.listeners[t]=this.listeners[t]||[]).push(f); },setAttribute(){},getAttribute(){ return null; },
+    classList:{toggle(){},add(){},remove(){},contains(){ return false; }},addEventListener(t,f){ (this.listeners[t]=this.listeners[t]||[]).push(f); },setAttribute(){},removeAttribute(){},getAttribute(){ return null; },
     querySelector(){ return null; },querySelectorAll(){ return []; },focus(){},click(){},appendChild(){},remove(){},closest(){ return null; },setPointerCapture(){},
     getBoundingClientRect(){ return {left:0,top:0,width:this.clientWidth,height:this.clientHeight}; }});
   const document={getElementById:id=>els[id]||(els[id]=mk(id)),querySelectorAll:()=>[],querySelector:()=>null,createElement:()=>mk('_'),createElementNS:()=>mk('_'),addEventListener(){},activeElement:null,documentElement:mk('html'),body:mk('body')};
@@ -176,7 +176,7 @@ test('toque sobre un punto en el ábaco: el gráfico con el ajuste rehecho es el
 test('textos: T con la constante que se usa (ln 10 = 2,3026), r/L con 4 cifras y descensos del pozo imagen con 3 decimales, y sin Stehfest',()=>{
   // la aritmética mostrada debe salir de los números mostrados, con el redondeo de los datos mostrados (aritmética de intervalos); con
   // 2,303 no salía: '2,303 · 4060,8 / (4π · 0,7528) = 988' (da 988,5 a 988,7) y 'Δs/2,303 = 0,0999' con Δs = 0,2299 (da 0,0998)
-  const U=loadApp(), s=U.st(); s.lang='es'; Object.assign(s.opt,{view:'abaco',fix:false,deriv:true});
+  const U=loadApp(), s=U.st(); s.lang='es'; Object.assign(s.opt,{view:'abaco',fix:false,deriv:true,lg:'10'});
   const n=x=>+x.replace(',','.'), h=x=>0.5*10**-((x.split(',')[1]||'').length), hit=(lo,hi,x)=>hi>=n(x)-h(x)&&lo<=n(x)+h(x);
   const Teq=(id,l)=>{ const m=l.match(/^T = ([\d,]+)·Q\/\((\d)·pi·d\S*\) = \1·([\d,]+)\/\(\d·pi·([\d,]+)\) = ([\d,]+) m²\/d/); if(!m) return 0;
     const c=n(m[1]), k=+m[2]*Math.PI; assert.equal(m[1],'2,3026',id); assert.ok(hit(c*(n(m[3])-h(m[3]))/(k*(n(m[4])+h(m[4]))),c*(n(m[3])+h(m[3]))/(k*(n(m[4])-h(m[4]))),m[5]),`${id}: ${l}`); return 1; };

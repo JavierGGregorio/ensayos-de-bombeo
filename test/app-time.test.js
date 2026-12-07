@@ -6,6 +6,7 @@ const fs=require('fs'), path=require('path');
 const {loadApp}=require('./helpers/load-app.js');
 
 const A=loadApp(), C=A.Core;
+A.st().opt.lg='10'; // estas pruebas revisan los textos con logaritmo decimal; el natural (por omisión) está en app-ln.test.js
 const rel=(x,ref,tol,msg)=>assert.ok(Math.abs(x/ref-1)<=tol,`${msg||''} ${x} vs ${ref} (tolerancia relativa ${tol})`);
 const opt=(o={})=>{ const s=A.st(); s.lang=o.lang||'es'; s.opt.res=o.res||'s'; s.opt.fix=!!o.fix; s.opt.view=o.view||'abaco'; s.opt.deriv=!!o.deriv; return s; };
 // Ejemplo e del método mk, con el pozo de observación act y sin ajustes previos
